@@ -18,10 +18,9 @@ const initializeDb = async () => {
     await client.query(`
       CREATE TABLE IF NOT EXISTS groups (
         id SERIAL PRIMARY KEY,
-        uuid UUID NOT NULL DEFAULT uuid_generate_v4(),
-        name VARCHAR(100) NOT NULL,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT groups_uuid_unique UNIQUE (uuid)
+        uuid VARCHAR(36) NOT NULL UNIQUE,
+        name VARCHAR(255) NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
@@ -29,9 +28,9 @@ const initializeDb = async () => {
     await client.query(`
       CREATE TABLE IF NOT EXISTS persons (
         id SERIAL PRIMARY KEY,
-        group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-        name VARCHAR(100) NOT NULL,
-        UNIQUE(group_id, name)
+        group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+        name VARCHAR(255) NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
@@ -39,10 +38,13 @@ const initializeDb = async () => {
     await client.query(`
       CREATE TABLE IF NOT EXISTS expenses (
         id SERIAL PRIMARY KEY,
-        group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-        person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+        group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+        person_id INTEGER REFERENCES persons(id) ON DELETE SET NULL,
         description VARCHAR(255) NOT NULL,
-        amount NUMERIC(10, 2) NOT NULL
+        amount NUMERIC(10, 2) NOT NULL,
+        currency VARCHAR(3) NOT NULL DEFAULT '$' CHECK (currency IN ('$', 'R', 'USD')),
+        date DATE NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
@@ -51,6 +53,21 @@ const initializeDb = async () => {
       CREATE TABLE IF NOT EXISTS push_subscriptions (
         id SERIAL PRIMARY KEY,
         subscription_info JSONB NOT NULL,
+        group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 5. Tabla para las deudas calculadas
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS debts (
+        id SERIAL PRIMARY KEY,
+        group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+        from_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+        to_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+        amount NUMERIC(10, 2) NOT NULL,
+        currency VARCHAR(3) NOT NULL DEFAULT '$',
+        is_paid BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
@@ -69,4 +86,5 @@ const initializeDb = async () => {
 module.exports = {
   query: (text, params) => pool.query(text, params),
   initializeDb,
+  pool,
 };

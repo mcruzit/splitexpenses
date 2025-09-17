@@ -5,6 +5,13 @@ class AddPersonView extends LitElement {
     _uuid: { state: true }
   };
 
+  firstUpdated() {
+    const input = this.shadowRoot.getElementById('input-nombre-persona');
+    if (input) {
+      setTimeout(() => input.setFocus(), 200);
+    }
+  }
+
   render() {
     return html`
       <ion-header>

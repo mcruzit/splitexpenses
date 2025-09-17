@@ -1,41 +1,41 @@
 services:
   backend:
     build: ./backend
-    container_name: gastos-backend
+    container_name: splitexpenses-backend
     environment:
-      DATABASE_URL: postgres://user:password@db:5432/gastos_db
-      VAPID_PUBLIC_KEY: ""
-      VAPID_PRIVATE_KEY: ""
+      DATABASE_URL: postgres://$DATABASE_USER:$DATABASE_PASS@db:$DATABASE_PORT/$DATABASE_NAME
+      VAPID_PUBLIC_KEY: $VAPID_PUBLIC_KEY
+      VAPID_PRIVATE_KEY: $VAPID_PRIVATE_KEY
     volumes:
       - ./backend:/usr/src/app
+      - /usr/src/app/node_modules
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
-    image: postgres:15-alpine
-    container_name: gastos-db
+    image: postgres:16.10-alpine3.22
+    container_name: splitexpenses-db
     environment:
-      POSTGRES_DB: gastos_db
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: $DATABASE_NAME
+      POSTGRES_USER: $DATABASE_USER
+      POSTGRES_PASSWORD: $DATABASE_PASS
     volumes:
       - ./docker/postgres/data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "$DATABASE_PORT:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $DATABASE_USER -d $DATABASE_NAME"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   frontend:
     build: ./frontend
-    container_name: gastos-frontend
-    environment:
-      CF_API_TOKEN: ""
-      GEMINI_API_KEY: ""
+    container_name: splitexpenses-frontend
     volumes:
-      - ./:/project
+      - ./frontend:/frontend
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    cap_add:
-      - NET_ADMIN
+      - "8000:80"
     depends_on:
       - backend

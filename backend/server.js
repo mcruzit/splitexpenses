@@ -5,7 +5,8 @@ const webpush = require('web-push');
 const cors = require('cors');
 const db = require('./db');
 const { addExpenseToGroup, updateExpense, deleteExpense } = require('./controllers/expenseController');
-const { createGroup, getGroup, updateGroup, deleteGroup, calculateDebts } = require('./controllers/groupController');
+const { createGroup, getGroup, updateGroup, deleteGroup } = require('./controllers/groupController');
+const { toggleDebtPaidStatus } = require('./controllers/debtController');
 const { addPersonToGroup, deletePerson, updatePerson } = require('./controllers/personController');
 const { subscribePushNotification } = require('./controllers/pushController');
 const { initialize, webSocket } = require('./services/notificationService');
@@ -46,11 +47,11 @@ app.get('/api/groups/:groupUuid', getGroup);
 app.put('/api/groups/:groupUuid', updateGroup);
 app.delete('/api/groups/:groupUuid', deleteGroup);
 
-app.get('/api/groups/:groupUuid/calculate', calculateDebts);
-
 app.post('/api/groups/:groupUuid/people', addPersonToGroup);
 app.put('/api/groups/:groupUuid/people/:personId', updatePerson);
 app.delete('/api/groups/:groupUuid/people/:personId', deletePerson);
+
+app.patch('/api/debts/:debtId/toggle', toggleDebtPaidStatus);
 
 app.post('/api/groups/:groupUuid/expenses', addExpenseToGroup);
 app.put('/api/groups/:groupUuid/expenses/:expenseId', updateExpense);

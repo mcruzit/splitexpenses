@@ -52,7 +52,13 @@ class EditExpenseView extends LitElement {
               <ion-input id="input-descripcion-gasto" label="Descripción" label-placement="floating" value=${this.expense.description} clear-input="true"></ion-input>
             </ion-item>
             <ion-item>
-              <ion-input id="input-monto-gasto" type="number" label="Monto" label-placement="floating" value=${this.expense.amount} clear-input="true"></ion-input>
+              <ion-input id="input-monto-gasto" type="number" label="Monto" label-placement="stacked" placeholder="123,45" value=${this.expense.amount} clear-input="true">
+                <ion-select id="select-currency" slot="start" interface="alert" .value=${this.expense.currency}>
+                    <ion-select-option value="$">$</ion-select-option>
+                    <ion-select-option value="R">R</ion-select-option>
+                    <ion-select-option value="USD">USD</ion-select-option>
+                    </ion-select>
+              </ion-input>
             </ion-item>
             <ion-item>
               <ion-select id="select-pagador" label="Pagado por" interface="alert" .value=${this.expense.person_id}>
@@ -70,6 +76,7 @@ class EditExpenseView extends LitElement {
     const description = this.shadowRoot.getElementById('input-descripcion-gasto').value.trim();
     const amount = parseFloat(this.shadowRoot.getElementById('input-monto-gasto').value);
     const person_id = this.shadowRoot.getElementById('select-pagador').value;
+    const currency = this.shadowRoot.getElementById('select-currency').value;
 
     if (!description || !(amount > 0) || !person_id) {
       this.showAlert('Por favor, completa todos los campos del gasto correctamente.');
@@ -80,7 +87,8 @@ class EditExpenseView extends LitElement {
       id: this.expense.id,
       description,
       amount,
-      person_id
+      person_id,
+      currency
     });
   }
 

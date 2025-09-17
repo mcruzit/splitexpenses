@@ -10,40 +10,40 @@
     "theme_color": "#3880ff",
     "icons": [
         {
-            "src": "images/icons/icon-128.png",
+            "src": "/assets/images/icons/icon-128.png",
             "sizes": "128x128",
             "type": "image/png"
         },
         {
-            "src": "images/icons/icon-512.png",
+            "src": "/assets/images/icons/icon-512.png",
             "sizes": "512x512",
             "type": "image/png"
         }
     ],
     "screenshots": [
         {
-            "src": "images/screenshots/1.jpg",
+            "src": "/assets/images/screenshots/1.jpg",
             "sizes": "1080x1920",
             "type": "image/jpeg",
             "form_factor": "wide",
             "label": "Home screen showing main navigation and featured content"
         },
         {
-            "src": "images/screenshots/2.jpg",
+            "src": "/assets/images/screenshots/2.jpg",
             "sizes": "1080x1920",
             "type": "image/jpeg",
             "form_factor": "wide",
             "label": "Dashboard view displaying key metrics"
         },
         {
-            "src": "images/screenshots/3.jpg",
+            "src": "/assets/images/screenshots/3.jpg",
             "sizes": "1080x1920",
             "type": "image/jpeg",
             "form_factor": "wide",
             "label": "Dashboard view displaying key metrics"
         },
         {
-            "src": "images/screenshots/4.jpg",
+            "src": "/assets/images/screenshots/4.jpg",
             "sizes": "1080x1920",
             "type": "image/jpeg",
             "form_factor": "wide",

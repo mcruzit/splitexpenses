@@ -9,14 +9,18 @@ function initialize(vpk) {
 }
 
 function broadcastToGroup(uuid, message) {
-    const subscribers = groupSubscriptions.get(uuid);
-    if (subscribers) {
-        const payload = JSON.stringify(message);
-        subscribers.forEach(client => {
-            if (client.readyState === client.OPEN) {
-                client.send(payload);
-            }
-        });
+    try {
+        const subscribers = groupSubscriptions.get(uuid);
+        if (subscribers) {
+            const payload = JSON.stringify(message);
+            subscribers.forEach(client => {
+                if (client.readyState === client.OPEN) {
+                    client.send(payload);
+                }
+            });
+        }
+    } catch (error) {
+        console.error('Error al enviar por WebSocker:', error);
     }
 }
 
@@ -24,7 +28,6 @@ async function sendPushNotificationToGroup(groupId, payload, excludeEndpoint = n
     if (!vapidPublicKey) return;
     try {
         const subscriptionsResult = await db.query('SELECT subscription_info FROM push_subscriptions WHERE group_id = $1', [groupId]);
-        console.info(subscriptionsResult);
         let subscriptions = subscriptionsResult.rows.map(row => row.subscription_info);
 
         if (excludeEndpoint) {

@@ -4,22 +4,22 @@ const urlsToCache = [
     'index.html',
     'manifest.json',
     'favicon.ico',
-    'css/styles.css',
-    'js/app.js',
-    'js/router.js',
-    'js/state.js',
-    'js/sync-db.js',
-    'js/cache.js',
-    'js/utils.js',
-    'js/components/add-expense-view.js',
-    'js/components/add-person-view.js',
-    'js/components/edit-expense-view.js',
-    'js/components/edit-person-view.js',
-    'js/components/group-view.js',
-    'js/components/welcome-view.js',
-    'js/components/config-view.js',
-    'images/icons/icon-128.png',
-    'images/icons/icon-512.png',
+    '/assets/css/styles.css',
+    '/assets/js/app.js',
+    '/assets/js/router.js',
+    '/assets/js/state.js',
+    '/assets/js/sync-db.js',
+    '/assets/js/cache.js',
+    '/assets/js/utils.js',
+    '/assets/js/components/add-expense-view.js',
+    '/assets/js/components/add-person-view.js',
+    '/assets/js/components/edit-expense-view.js',
+    '/assets/js/components/edit-person-view.js',
+    '/assets/js/components/group-view.js',
+    '/assets/js/components/welcome-view.js',
+    '/assets/js/components/config-view.js',
+    '/assets/images/icons/icon-128.png',
+    '/assets/images/icons/icon-512.png',
     'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
     'https://cdn.jsdelivr.net/npm/@ionic/core/css/ionic.bundle.css',
     'https://cdn.jsdelivr.net/npm/@ionic/core/css/palettes/dark.class.css',
@@ -31,7 +31,7 @@ const urlsToCache = [
     'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js'
 ];
 
-importScripts('js/sync-db.js');
+importScripts('/assets/js/sync-db.js');
 
 self.addEventListener('install', event => {
     event.waitUntil(

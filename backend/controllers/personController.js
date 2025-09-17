@@ -1,5 +1,6 @@
 const db = require('../db');
 const { broadcastToGroup, sendPushNotificationToGroup } = require('../services/notificationService');
+const { recalculateAndSaveDebts } = require('./debtController');
 
 exports.addPersonToGroup = async (req, res) => {
     const { groupUuid } = req.params;
@@ -14,6 +15,9 @@ exports.addPersonToGroup = async (req, res) => {
         }
         const { id: groupId, name: groupName } = groupResult.rows[0];
         const result = await db.query('INSERT INTO persons (group_id, name) VALUES ($1, $2) RETURNING *', [groupId, name]);
+        
+        await recalculateAndSaveDebts(groupId);
+
         const pushPayload = JSON.stringify({ title: `Grupo: ${groupName}`, body: `${name} se ha unido al grupo.`, data: { uuid: groupUuid } });
         const excludeEndpoint = req.headers['x-client-endpoint'];
         await sendPushNotificationToGroup(groupId, pushPayload, excludeEndpoint);
@@ -91,7 +95,11 @@ exports.deletePerson = async (req, res) => {
         if (personGroupCheck.rows.length === 0) {
             return res.status(404).json({ error: 'La persona no pertenece al grupo especificado o no existe.' });
         }
+
         await db.query('DELETE FROM persons WHERE id = $1', [personId]);
+
+        await recalculateAndSaveDebts(groupId);
+
         const groupNameResult = await db.query('SELECT name FROM groups WHERE uuid = $1', [groupUuid]);
         const groupName = groupNameResult.rows[0].name;
         const pushPayload = JSON.stringify({ title: `Grupo: ${groupName}`, body: `Una persona ha sido eliminada del grupo.`, data: { uuid: groupUuid } });

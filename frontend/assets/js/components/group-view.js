@@ -29,6 +29,10 @@ class GroupView extends LitElement {
       font-size: 4rem;
       margin-bottom: 1rem;
     }
+    .paid-debt {
+        text-decoration: line-through;
+        color: var(--ion-color-medium);
+    }
   `;
 
     static properties = {
@@ -53,7 +57,7 @@ class GroupView extends LitElement {
         expenseFilter: {
             state: true
         },
-        totalExpenses: {
+        totalsByCurrency: {
             state: true
         }
     };
@@ -64,10 +68,9 @@ class GroupView extends LitElement {
         this._router = null;
         this._uuid = null;
         this.activeTab = 'people';
-        this.debts = [];
         this.filteredExpenses = [];
         this.expenseFilter = 'all';
-        this.totalExpenses = 0;
+        this.totalsByCurrency = {};
     }
 
     connectedCallback() {
@@ -91,7 +94,6 @@ class GroupView extends LitElement {
                         // Actualización silenciosa: no mostramos toast, solo refrescamos los datos.
                         this.group = event.data.data;
                         setGroup(this.group);
-                        this.calculateDebts();
                         this.filterAndCalculateExpenses();
                     }
                 }
@@ -117,7 +119,7 @@ class GroupView extends LitElement {
 
     connectWebSocket() {
         const wsProtocol = window.location.protocol === 'https' ? 'wss' : 'ws';
-        this.socket = new WebSocket(`wss://${window.location.host}/api/groups/${this._uuid}/ws`);
+        this.socket = new WebSocket(`${wsProtocol}://${window.location.host}/api/groups/${this._uuid}/ws`);
 
         this.socket.onopen = () => {
             console.log('WebSocket connected');
@@ -150,8 +152,8 @@ class GroupView extends LitElement {
             if (!response.ok) 
                 throw new Error('No se pudo cargar la información del grupo.');
             this.group = await response.json();
+            await updateGroupInCache(this._uuid, this.group);
             setGroup(this.group);
-            this.calculateDebts();
             this.filterAndCalculateExpenses();
         } catch (error) {
             console.error('Error fetching group details:', error);
@@ -184,7 +186,14 @@ class GroupView extends LitElement {
         }
         
         this.filteredExpenses = filtered;
-        this.totalExpenses = this.filteredExpenses.reduce((total, expense) => total + expense.amount, 0);
+        this.totalsByCurrency = this.filteredExpenses.reduce((acc, expense) => {
+            const currency = expense.currency || '$';
+            if (!acc[currency]) {
+                acc[currency] = 0;
+            }
+            acc[currency] += expense.amount;
+            return acc;
+        }, {});
     }
 
     handleExpenseFilterChange(event) {
@@ -256,7 +265,7 @@ class GroupView extends LitElement {
             .renderDebts()}</ion-tab>
 
           <ion-tab-bar slot="bottom">
-            <ion-tab-button tab="people">
+            <ion-tab-button tab="people" selected>
               <ion-icon name="people-outline"></ion-icon>
               <ion-label>Personas</ion-label>
             </ion-tab-button>
@@ -286,9 +295,10 @@ class GroupView extends LitElement {
         </ion-fab>
       `;
         } else if (this.activeTab === 'expenses') {
+            const hasPeople = this.group && this.group.people && this.group.people.length > 0;
             return html `
             <ion-fab vertical="bottom" horizontal="end" slot="fixed">
-            <ion-fab-button @click=${ () => this.presentExpenseModal()}>
+            <ion-fab-button @click=${() => this.presentExpenseModal()} ?disabled=${!hasPeople}>
                 <ion-icon name="add"></ion-icon>
             </ion-fab-button>
             </ion-fab>
@@ -362,14 +372,9 @@ class GroupView extends LitElement {
                 </ion-item>
 
                 <ion-item lines="full">
-                  <ion-label>
-                    <h2 style="font-weight: 600;">Total de Gastos</h2>
-                  </ion-label>
-                  <ion-note slot="end" color="primary" style="font-size: 1.2rem; font-weight: 700;">
-                    $ ${formatCurrency(this.totalExpenses)}
-                  </ion-note>
+                    <ion-label>Totales de Gastos</ion-label>
+                    ${Object.entries(this.totalsByCurrency).map(([currency, total]) => html`<ion-note slot="end" color="primary" style="font-size: 1.2rem; font-weight: 700;">${currency} ${formatCurrency(total)}</ion-note>`)}
                 </ion-item>
-
                 ${this.filteredExpenses.length === 0
                   ? html`
                       <ion-item>
@@ -381,7 +386,7 @@ class GroupView extends LitElement {
                         <ion-item>
                           <ion-label>
                             <h2>${expense.description}</h2>
-                            <p>Pagado por ${expense.pagador} - $ ${formatCurrency(expense.amount)}</p>
+                            <p>Pagado por ${expense.pagador} - ${expense.currency} ${formatCurrency(expense.amount)}</p>
                           </ion-label>
                           <ion-buttons slot="end">
                             <ion-button
@@ -420,6 +425,10 @@ class GroupView extends LitElement {
     }
 
     async presentExpenseModal(expense = null) {
+        if (this.group.people.length === 0) {
+            this.presentToast('Debes agregar al menos una persona al grupo para poder agregar gastos.', 'warning');
+            return;
+        }
         const modal = document.createElement('ion-modal');
         modal.component = expense ? 'edit-expense-view' : 'add-expense-view';
         modal.componentProps = {
@@ -443,7 +452,7 @@ class GroupView extends LitElement {
     renderDebts() {
         return html`
       <ion-content class="ion-padding">
-        ${this.debts.length === 0
+        ${this.group.debts.length === 0
             ? html`
               <div class="empty-state">
                 <ion-icon name="calculator-outline"></ion-icon>
@@ -456,20 +465,49 @@ class GroupView extends LitElement {
                 <ion-list-header>
                   <ion-label>Resumen de Deudas</ion-label>
                 </ion-list-header>
-                ${this.debts.map(
-                  debt => html`
-                    <ion-item>
-                      <ion-label>
-                        <p><strong>${debt.from}</strong> le debe a <strong>${debt.to}</strong></p>
-                      </ion-label>
-                      <ion-note slot="end" color="primary">$ ${formatCurrency(debt.amount)}</ion-note>
-                    </ion-item>
-                  `
-                )}
+                ${this.group.debts.map(debt => {
+                    const fromPerson = this.group.people.find(p => p.id === debt.from_person_id);
+                    const toPerson = this.group.people.find(p => p.id === debt.to_person_id);
+                    const isPaid = debt.is_paid ? 'paid-debt' : '';
+
+                    return html`
+                        <ion-item id="debt_${debt.id}" class="${isPaid}">
+                            <ion-checkbox
+                                slot="start"
+                                .checked=${debt.is_paid}
+                                @ionChange=${() => this.handleToggleDebt(debt)}
+                            ></ion-checkbox>
+                            <ion-label class="ion-text-wrap">
+                                <p><strong>${fromPerson?.name || 'N/A'}</strong> le debe a <strong>${toPerson?.name || 'N/A'}</strong></p>
+                            </ion-label>
+                            <ion-note slot="end" color=${debt.is_paid ? 'medium' : 'primary'}>
+                                ${debt.currency} ${formatCurrency(debt.amount)}
+                            </ion-note>
+                        </ion-item>
+                    `;
+                })}
               </ion-list>
             `}
       </ion-content>
     `;
+    }
+
+    async handleToggleDebt(debt) {
+        const originalIsPaid = debt.is_paid;
+        debt.is_paid = !originalIsPaid;
+        this.renderRoot.querySelector(`#debt_${debt.id}`).classList.toggle('paid-debt');
+
+        try {
+            const response = await fetch(`/api/debts/${debt.id}/toggle`, { method: 'PATCH' });
+            if (!response.ok) throw new Error('Error al actualizar la deuda');
+            // La actualización fue exitosa. Refrescamos para asegurar consistencia.
+            await this.fetchGroupDetails();
+        } catch (error) {
+            this.renderRoot.querySelector(`#debt_${debt.id}`).classList.toggle('paid-debt');
+            // Si falla, revertimos el cambio y notificamos al usuario.
+            debt.is_paid = originalIsPaid;
+            this.presentToast('No se pudo actualizar el estado de la deuda. Intenta de nuevo.', 'danger');
+        }
     }
 
     updateRecentGroupName(uuid, newName) {
@@ -515,7 +553,6 @@ class GroupView extends LitElement {
                     const originalGroup = JSON.parse(JSON.stringify(this.group));
                     this.group.name = newName;
                     this.updateRecentGroupName(this._uuid, newName);
-                    this.requestUpdate();
 
                     await updateGroupInCache(this._uuid, this.group);
 
@@ -536,10 +573,10 @@ class GroupView extends LitElement {
                         this.presentToast(errorData.error, 'danger');
                         this.group = originalGroup;
                         this.updateRecentGroupName(this._uuid, originalGroup.name);
-                        this.requestUpdate();
                         await updateGroupInCache(this._uuid, originalGroup);
                     } else {
                         this.presentToast('Nombre del grupo actualizado correctamente.');
+                        await this.fetchGroupDetails();
                     }
                 }
             }
@@ -554,7 +591,6 @@ class GroupView extends LitElement {
         
         const originalGroup = JSON.parse(JSON.stringify(this.group));
         this.group.people.push(newPerson);
-        this.requestUpdate();
 
         await updateGroupInCache(this._uuid, this.group);
 
@@ -574,16 +610,10 @@ class GroupView extends LitElement {
             const errorData = await response.json().catch(() => ({ error: 'No se pudo agregar la persona.' }));
             this.presentToast(errorData.error, 'danger');
             this.group = originalGroup;
-            this.requestUpdate();
             await updateGroupInCache(this._uuid, originalGroup);
         } else {
-            const savedPerson = await response.json();
-            const personIndex = this.group.people.findIndex(p => p.id === tempId);
-            if (personIndex > -1) {
-                this.group.people[personIndex] = savedPerson;
-                this.requestUpdate();
-                await updateGroupInCache(this._uuid, this.group);
-            }
+            this.presentToast('Persona agregada correctamente.');
+            await this.fetchGroupDetails();
         }
     }
 
@@ -595,7 +625,6 @@ class GroupView extends LitElement {
         const originalGroup = JSON.parse(JSON.stringify(this.group));
         this.group.expenses.push(newExpense);
         this.filterAndCalculateExpenses();
-        this.requestUpdate();
 
         await updateGroupInCache(this._uuid, this.group);
 
@@ -616,29 +645,21 @@ class GroupView extends LitElement {
             this.presentToast(errorData.error, 'danger');
             this.group = originalGroup;
             this.filterAndCalculateExpenses();
-            this.requestUpdate();
             await updateGroupInCache(this._uuid, originalGroup);
         } else {
-            const savedExpense = await response.json();
-            const expenseIndex = this.group.expenses.findIndex(e => e.id === tempId);
-            if (expenseIndex > -1) {
-                this.group.expenses[expenseIndex] = savedExpense;
-                this.filterAndCalculateExpenses();
-                this.requestUpdate();
-                await updateGroupInCache(this._uuid, this.group);
-            }
+            this.presentToast('Gasto agregado correctamente.');
+            await this.fetchGroupDetails();
         }
     }
 
     async handleEditExpense(expenseData) {
         const originalGroup = JSON.parse(JSON.stringify(this.group));
         const expenseIndex = this.group.expenses.findIndex(e => e.id === expenseData.id);
-        if (expenseIndex === -1) return;
+        if (expenseIndex === -1) return; 
 
         const pagador = this.group.people.find(p => p.id === expenseData.person_id)?.name || 'N/A';
         this.group.expenses[expenseIndex] = { ...this.group.expenses[expenseIndex], ...expenseData, pagador };
         this.filterAndCalculateExpenses();
-        this.requestUpdate();
 
         await updateGroupInCache(this._uuid, this.group);
 
@@ -659,8 +680,10 @@ class GroupView extends LitElement {
             this.presentToast(errorData.error, 'danger');
             this.group = originalGroup;
             this.filterAndCalculateExpenses();
-            this.requestUpdate();
             await updateGroupInCache(this._uuid, originalGroup);
+        } else {
+            this.presentToast('Gasto actualizado correctamente.');
+            await this.fetchGroupDetails();
         }
     }
 
@@ -687,8 +710,6 @@ class GroupView extends LitElement {
         }
 
         this.group.people[personIndex].name = name;
-        this.calculateDebts();
-        this.requestUpdate();
 
         await updateGroupInCache(this._uuid, this.group);
 
@@ -708,11 +729,10 @@ class GroupView extends LitElement {
             const errorData = await response.json().catch(() => ({ error: 'No se pudo actualizar la persona.' }));
             this.presentToast(errorData.error, 'danger');
             this.group = originalGroup;
-            this.calculateDebts();
-            this.requestUpdate();
             await updateGroupInCache(this._uuid, originalGroup);
         } else {
             this.presentToast('Persona actualizada correctamente.');
+            await this.fetchGroupDetails();
         }
     }
 
@@ -723,7 +743,7 @@ class GroupView extends LitElement {
         alert.buttons = [
             { text: 'Cancelar', role: 'cancel' },
             { text: 'Eliminar', handler: () => {
-                if (type === 'person') this.deletePerson(id);
+                if (type === 'person') this.deletePerson(id); 
                 else this.deleteExpense(id);
             }}
         ];
@@ -737,9 +757,7 @@ class GroupView extends LitElement {
         if (personIndex > -1) {
             this.group.people.splice(personIndex, 1);
         }
-        this.calculateDebts();
         this.filterAndCalculateExpenses();
-        this.requestUpdate();
 
         await updateGroupInCache(this._uuid, this.group);
 
@@ -755,12 +773,11 @@ class GroupView extends LitElement {
             const errorData = await response.json().catch(() => ({ error: 'No se pudo eliminar la persona.' }));
             this.presentToast(errorData.error, 'danger');
             this.group = originalGroup;
-            this.calculateDebts();
             this.filterAndCalculateExpenses();
-            this.requestUpdate();
             await updateGroupInCache(this._uuid, originalGroup);
         } else {
             this.presentToast('Persona eliminada correctamente.');
+            await this.fetchGroupDetails();
         }
     }
 
@@ -770,9 +787,7 @@ class GroupView extends LitElement {
         if (expenseIndex > -1) {
             this.group.expenses.splice(expenseIndex, 1);
         }
-        this.calculateDebts();
         this.filterAndCalculateExpenses();
-        this.requestUpdate();
 
         await updateGroupInCache(this._uuid, this.group);
 
@@ -788,289 +803,12 @@ class GroupView extends LitElement {
             const errorData = await response.json().catch(() => ({ error: 'No se pudo eliminar el gasto.' }));
             this.presentToast(errorData.error, 'danger');
             this.group = originalGroup;
-            this.calculateDebts();
             this.filterAndCalculateExpenses();
-            this.requestUpdate();
             await updateGroupInCache(this._uuid, originalGroup);
         } else {
             this.presentToast('Gasto eliminado correctamente.');
+            await this.fetchGroupDetails();
         }
-    }
-
-    async handleAddPerson(personData) {
-        const tempId = `temp-${Date.now()}`;
-        const newPerson = { id: tempId, name: personData.name };
-        
-        const originalGroup = JSON.parse(JSON.stringify(this.group));
-        this.group.people.push(newPerson);
-        this.requestUpdate();
-
-        await updateGroupInCache(this._uuid, this.group);
-
-        try {
-            const endpoint = await getPushSubscriptionEndpoint();
-            const headers = { 'Content-Type': 'application/json' };
-            if (endpoint) headers['X-Client-Endpoint'] = endpoint;
-
-            const response = await fetch(`/api/groups/${this._uuid}/people`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ name: personData.name }),
-            });
-
-            const savedPerson = await response.json();
-
-            if (response.status === 202) {
-                this.presentToast('Estás sin conexión. Tu cambio se sincronizará más tarde.');
-            } else if (!response.ok) {
-                throw new Error(savedPerson.error || 'Error desconocido');
-            } else {
-                // Actualizar con el ID real del servidor
-                const personIndex = this.group.people.findIndex(p => p.id === tempId);
-                if (personIndex > -1) {
-                    this.group.people[personIndex] = savedPerson;
-                    this.requestUpdate();
-                    await updateGroupInCache(this._uuid, this.group);
-                }
-            }
-        } catch (error) {
-            this.presentToast(`No se pudo agregar la persona: ${error.message}`, 'danger');
-            this.group = originalGroup; // Revertir
-            this.requestUpdate();
-            await updateGroupInCache(this._uuid, originalGroup);
-        }
-    }
-
-    async handleAddExpense(expenseData) {
-        const tempId = `temp-${Date.now()}`;
-        const pagador = this.group.people.find(p => p.id === expenseData.person_id)?.name || 'N/A';
-        const newExpense = { ...expenseData, id: tempId, pagador };
-
-        const originalGroup = JSON.parse(JSON.stringify(this.group));
-        this.group.expenses.push(newExpense);
-        this.filterAndCalculateExpenses();
-        this.requestUpdate();
-
-        await updateGroupInCache(this._uuid, this.group);
-
-        const endpoint = await getPushSubscriptionEndpoint();
-        const headers = { 'Content-Type': 'application/json' };
-        if (endpoint) headers['X-Client-Endpoint'] = endpoint;
-
-        const response = await fetch(`/api/groups/${this._uuid}/expenses`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(expenseData),
-        });
-
-        if (response.status === 202) {
-            this.presentToast('Estás sin conexión. Tu cambio se sincronizará más tarde.');
-        } else if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ error: 'No se pudo agregar el gasto.' }));
-            this.presentToast(errorData.error, 'danger');
-            this.group = originalGroup;
-            this.filterAndCalculateExpenses();
-            this.requestUpdate();
-            await updateGroupInCache(this._uuid, originalGroup);
-        } else {
-            const savedExpense = await response.json();
-            const expenseIndex = this.group.expenses.findIndex(e => e.id === tempId);
-            if (expenseIndex > -1) {
-                this.group.expenses[expenseIndex] = savedExpense;
-                this.filterAndCalculateExpenses();
-                this.requestUpdate();
-                await updateGroupInCache(this._uuid, this.group);
-            }
-        }
-    }
-
-    async handleEditExpense(expenseData) {
-        const originalGroup = JSON.parse(JSON.stringify(this.group));
-        const expenseIndex = this.group.expenses.findIndex(e => e.id === expenseData.id);
-        if (expenseIndex === -1) return;
-
-        const pagador = this.group.people.find(p => p.id === expenseData.person_id)?.name || 'N/A';
-        this.group.expenses[expenseIndex] = { ...this.group.expenses[expenseIndex], ...expenseData, pagador };
-        this.filterAndCalculateExpenses();
-        this.requestUpdate();
-
-        await updateGroupInCache(this._uuid, this.group);
-
-        const endpoint = await getPushSubscriptionEndpoint();
-        const headers = { 'Content-Type': 'application/json' };
-        if (endpoint) headers['X-Client-Endpoint'] = endpoint;
-
-        const response = await fetch(`/api/groups/${this._uuid}/expenses/${expenseData.id}`, {
-            method: 'PUT',
-            headers,
-            body: JSON.stringify(expenseData),
-        });
-
-        if (response.status === 202) {
-            this.presentToast('Estás sin conexión. Tu cambio se sincronizará más tarde.');
-        } else if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ error: 'No se pudo actualizar el gasto.' }));
-            this.presentToast(errorData.error, 'danger');
-            this.group = originalGroup;
-            this.filterAndCalculateExpenses();
-            this.requestUpdate();
-            await updateGroupInCache(this._uuid, originalGroup);
-        }
-    }
-
-    async confirmDelete(type, id) {
-        const alert = document.createElement('ion-alert');
-        alert.header = 'Confirmar eliminación';
-        alert.message = `¿Estás seguro de que quieres eliminar est${type === 'person'
-            ? 'a persona'
-            : 'e gasto'}? Esta acción no se puede deshacer.`;
-        alert.buttons = [
-            {
-                text: 'Cancelar',
-                role: 'cancel'
-            }, {
-                text: 'Eliminar',
-                handler: () => {
-                    if (type === 'person') 
-                        this.deletePerson(id);
-                    else 
-                        this.deleteExpense(id);
-                    }
-                }
-        ];
-        document
-            .body
-            .appendChild(alert);
-        await alert.present();
-    }
-
-    async deletePerson(personId) {
-        const originalGroup = { ...this.group };
-        const updatedPeople = this.group.people.filter(p => p.id !== personId);
-        const updatedGroup = { ...this.group, people: updatedPeople };
-
-        this.group = updatedGroup;
-        this.calculateDebts();
-        this.filterAndCalculateExpenses();
-
-        await updateGroupInCache(this._uuid, updatedGroup);
-
-        try {
-            const endpoint = await getPushSubscriptionEndpoint();
-            const headers = { 'Content-Type': 'application/json' };
-            if (endpoint) {
-                headers['X-Client-Endpoint'] = endpoint;
-            }
-
-            const response = await fetch(`/api/groups/${this._uuid}/people/${personId}`, { method: 'DELETE', headers });
-
-            if (response.status === 202) {
-                this.presentToast('Estás sin conexión. La eliminación se sincronizará más tarde.');
-            } else if (!response.ok) {
-                throw new Error((await response.json()).error || 'No se pudo eliminar la persona.');
-            } else {
-                this.presentToast('Persona eliminada correctamente.');
-            }
-        } catch (error) {
-            this.presentToast(error.message, 'danger');
-            this.group = originalGroup;
-            this.calculateDebts();
-            this.filterAndCalculateExpenses();
-            await updateGroupInCache(this._uuid, originalGroup);
-        }
-    }
-
-    async deleteExpense(expenseId) {
-        const originalGroup = JSON.parse(JSON.stringify(this.group));
-        const expenseIndex = this.group.expenses.findIndex(e => e.id === expenseId);
-        if (expenseIndex > -1) {
-            this.group.expenses.splice(expenseIndex, 1);
-        }
-        this.calculateDebts();
-        this.filterAndCalculateExpenses();
-        this.requestUpdate();
-
-        await updateGroupInCache(this._uuid, this.group);
-
-        const endpoint = await getPushSubscriptionEndpoint();
-        const headers = { 'Content-Type': 'application/json' };
-        if (endpoint) headers['X-Client-Endpoint'] = endpoint;
-
-        const response = await fetch(`/api/groups/${this._uuid}/expenses/${expenseId}`, { method: 'DELETE', headers });
-
-        if (response.status === 202) {
-            this.presentToast('Estás sin conexión. La eliminación se sincronizará más tarde.');
-        } else if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ error: 'No se pudo eliminar el gasto.' }));
-            this.presentToast(errorData.error, 'danger');
-            this.group = originalGroup;
-            this.calculateDebts();
-            this.filterAndCalculateExpenses();
-            this.requestUpdate();
-            await updateGroupInCache(this._uuid, originalGroup);
-        } else {
-            this.presentToast('Gasto eliminado correctamente.');
-        }
-    }
-
-    calculateDebts() {
-        const {people, expenses} = this.group;
-        if (people.length === 0 || expenses.length === 0) {
-            this.debts = [];
-            return;
-        }
-
-        const balances = people.reduce((acc, person) => {
-            acc[person.name] = 0;
-            return acc;
-        }, {});
-
-        expenses.forEach(expense => {
-            if (balances[expense.pagador] !== undefined) {
-                balances[expense.pagador] += expense.amount;
-            }
-            const share = expense.amount / people.length;
-            people.forEach(person => {
-                if (balances[person.name] !== undefined) {
-                    balances[person.name] -= share;
-                }
-            });
-        });
-
-        const debtors = [];
-        const creditors = [];
-        for (const person in balances) {
-            if (balances[person] > 0) {
-                creditors.push({person, amount: balances[person]});
-            } else if (balances[person] < 0) {
-                debtors.push({
-                    person,
-                    amount: -balances[person]
-                });
-            }
-        }
-
-        const debts = [];
-        let i = 0,
-            j = 0;
-        while (i < debtors.length && j < creditors.length) {
-            const debtor = debtors[i];
-            const creditor = creditors[j];
-            const amount = Math.min(debtor.amount, creditor.amount);
-
-            if (amount > 0.01) { // Umbral para evitar deudas muy pequeñas
-                debts.push({from: debtor.person, to: creditor.person, amount});
-            }
-
-            debtor.amount -= amount;
-            creditor.amount -= amount;
-
-            if (debtor.amount < 0.01) 
-                i++;
-            if (creditor.amount < 0.01) 
-                j++;
-            }
-        this.debts = debts;
     }
 
     async shareGroup() {

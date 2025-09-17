@@ -1,9 +1,10 @@
 const db = require('../db');
 const { broadcastToGroup, sendPushNotificationToGroup } = require('../services/notificationService');
+const { recalculateAndSaveDebts } = require('./debtController');
 
 exports.addExpenseToGroup = async (req, res) => {
     const { groupUuid } = req.params;
-    const { description, amount, person_id } = req.body;
+    const { description, amount, currency, person_id } = req.body;
     if (!description || !amount || !person_id) {
         return res.status(400).json({ error: 'Descripción, monto y pagador son requeridos.' });
     }
@@ -14,7 +15,7 @@ exports.addExpenseToGroup = async (req, res) => {
         }
         const groupId = groupResult.rows[0].id;
 
-        const expenseResult = await db.query('INSERT INTO expenses (group_id, person_id, description, amount) VALUES ($1, $2, $3, $4) RETURNING *', [groupId, person_id, description, amount]);
+        const expenseResult = await db.query('INSERT INTO expenses (group_id, person_id, description, amount, currency, date) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [groupId, person_id, description, amount, currency, new Date()]);
 
         const personName = await db.query('SELECT name FROM persons WHERE id = $1', [person_id]);
         const personNameValue = personName.rows[0].name;
@@ -24,7 +25,16 @@ exports.addExpenseToGroup = async (req, res) => {
         const excludeEndpoint = req.headers['x-client-endpoint'];
         await sendPushNotificationToGroup(groupId, pushPayload, excludeEndpoint);
         broadcastToGroup(groupUuid, { type: 'GROUP_UPDATED', uuid: groupUuid, reason: 'New expense added' });
-        res.status(201).json(Object.assign(expenseResult.rows[0], {pagador: personNameValue}));
+        
+        const newExpense = expenseResult.rows[0];
+
+        await recalculateAndSaveDebts(groupId);
+
+        res.status(201).json({
+            ...newExpense,
+            amount: parseFloat(newExpense.amount),
+            pagador: personNameValue
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: 'Error del servidor al añadir el gasto.' });
@@ -33,7 +43,7 @@ exports.addExpenseToGroup = async (req, res) => {
 
 exports.updateExpense = async (req, res) => {
     const { groupUuid, expenseId } = req.params;
-    const { description, amount, person_id } = req.body;
+    const { description, amount, currency, person_id } = req.body;
 
     if (!description || !(amount > 0 || !person_id)) {
         return res.status(400).json({ error: 'Descripción, monto y un pagador válido son requeridos.' });
@@ -46,8 +56,8 @@ exports.updateExpense = async (req, res) => {
         }
 
         const result = await db.query(
-            'UPDATE expenses SET description = $1, amount = $2, person_id = $3 WHERE id = $4 RETURNING id, description, amount, person_id',
-            [description, amount, person_id, expenseId]
+            'UPDATE expenses SET description = $1, amount = $2, currency = $3, person_id = $4 WHERE id = $5 RETURNING id, description, amount, currency, person_id',
+            [description, amount, currency, person_id, expenseId]
         );
 
         if (result.rows.length === 0) {
@@ -73,6 +83,8 @@ exports.updateExpense = async (req, res) => {
 
         const personName = await db.query('SELECT name FROM persons p JOIN expenses e ON p.id = e.person_id WHERE e.id = $1', [expenseId]);
         const personNameValue = personName.rows[0].name;
+
+        await recalculateAndSaveDebts(groupResult.rows[0].id);
 
         res.json({
             ...updatedExpense,
@@ -105,8 +117,10 @@ exports.deleteExpense = async (req, res) => {
             data: { uuid: groupUuid }
         });
         const excludeEndpoint = req.headers['x-client-endpoint'];
-        await sendPushNotificationToGroup(groupId, pushPayload, excludeEndpoint);
+        await sendPushNotificationToGroup(groupResult.rows[0].id, pushPayload, excludeEndpoint);
         broadcastToGroup(groupUuid, { type: 'GROUP_UPDATED', uuid: groupUuid, reason: 'Expense deleted' });
+
+        await recalculateAndSaveDebts(groupResult.rows[0].id);
 
         res.status(204).send();
     } catch (error) {
