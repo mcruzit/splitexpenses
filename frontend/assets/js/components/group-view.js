@@ -118,7 +118,7 @@ class GroupView extends LitElement {
     }
 
     connectWebSocket() {
-        const wsProtocol = window.location.protocol === 'https' ? 'wss' : 'ws';
+        const wsProtocol = 'wss';
         this.socket = new WebSocket(`${wsProtocol}://${window.location.host}/api/groups/${this._uuid}/ws`);
 
         this.socket.onopen = () => {
