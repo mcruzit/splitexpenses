@@ -1,54 +1,6 @@
 import router from './router.js';
 import { initializeTheme, getActiveThemeColor } from './state.js';
 
-let VAPID_PUBLIC_KEY = '';
-
-async function getVapidPublicKey() {
-    try {
-        const response = await fetch('/api/vapid-public-key');
-        const data = await response.text();
-        VAPID_PUBLIC_KEY = data;
-    } catch (error) {
-        console.error('Error fetching VAPID public key:', error);
-    }
-}
-
-function urlBase64ToUint8Array(base64String) {
-    const padding = '='.repeat((4 - base64String.length % 4) % 4);
-    const base64 = (base64String + padding)
-        .replace(/\-/g, '+')
-        .replace(/_/g, '/');
-
-    const rawData = window.atob(base64);
-    const outputArray = new Uint8Array(rawData.length);
-
-    for (let i = 0; i < rawData.length; ++i) {
-        outputArray[i] = rawData.charCodeAt(i);
-    }
-    return outputArray;
-}
-
-async function subscribeToPush() {
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-    });
-
-    await fetch('/api/subscribe', {
-      method: 'POST',
-      body: JSON.stringify(subscription),
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    });
-  } catch (error) {
-    console.error('Error subscribing to push notifications:', error);
-  }
-}
-window.subscribeToPush = subscribeToPush;
-
 function showUpdateToast(worker) {
   const toast = document.createElement('ion-toast');
   toast.header = 'Actualización Disponible';
@@ -75,7 +27,6 @@ function showUpdateToast(worker) {
 
 document.addEventListener('DOMContentLoaded', async () => {
     initializeTheme();
-    await getVapidPublicKey();
     router.resolve();
 
     // --- Lógica de Conexión ---

@@ -19,11 +19,11 @@ The application allows users to create groups, add participants, log expenses, a
 
 ### Backend
 
--   **Node.js:** Server-side runtime environment.
--   **Express:** Framework for building the REST API.
--   **PostgreSQL:** Database for storing group, person, and expense information.
--   **ws:** Library for WebSocket communication, used for real-time notifications.
--   **web-push:** For sending push notifications.
+-   **Rust + Axum 0.8:** High-performance async REST API and WebSocket server over Tokio.
+-   **SQLx 0.8 + PostgreSQL 16:** Async database pool, transactions, and idempotent startup migrations.
+-   **rust_decimal:** Exact decimal arithmetic for amounts, splits, exchange rates, and debt simplification.
+-   **reqwest:** HTTP client with in-memory TTL caching for exchange rates.
+-   **web-push:** VAPID-signed Web Push notifications with automatic cleanup of expired subscriptions.
 
 ### Frontend
 
@@ -73,6 +73,8 @@ The easiest way to run the project is using Docker and Docker Compose.
 
     VAPID_PUBLIC_KEY=...
     VAPID_PRIVATE_KEY=...
+    VAPID_SUBJECT=mailto:you@example.com
+    RUST_LOG=info
     ```
     > **Note:** VAPID keys are required for push notifications. You can generate them using `npx web-push generate-vapid-keys`.
 
@@ -80,7 +82,7 @@ The easiest way to run the project is using Docker and Docker Compose.
     Run the following command to build the images and start all the containers:
 
     ```bash
-    docker-compose up --build -d
+    make up-build
     ```
 
 4.  **Access the Application:**
@@ -89,25 +91,20 @@ The easiest way to run the project is using Docker and Docker Compose.
 
 ## Dependencies
 
-### Backend (`backend/package.json`)
+### Backend (`backend/Cargo.toml`)
 
--   `cors`: ^2.8.5
--   `express`: ^5.1.0
--   `pg`: ^8.16.3
--   `uuid`: ^8.3.2
--   `web-push`: ^3.6.7
--   `ws`: ^8.18.3
+-   `axum` (0.8, with `ws`)
+-   `tokio` (1)
+-   `tower-http` (0.6)
+-   `sqlx` (0.8, PostgreSQL + `rust_decimal` + `chrono` + `json` + `uuid`)
+-   `rust_decimal` (1)
+-   `reqwest` (0.12, `rustls-tls`)
+-   `web-push` (0.11, `hyper-client`)
+-   `serde` / `serde_json` / `tracing` / `thiserror` / `uuid` / `chrono`
 
-### Frontend (`frontend/package.json`)
+## Tests
 
--   `@ionic/vue`: ^8.0.0
--   `@ionic/vue-router`: ^8.0.0
--   `vue`: ^3.4.21
--   `vue-router`: ^4.3.0
-
-#### Dev Dependencies
-
--   `@vitejs/plugin-vue`: ^5.0.4
--   `typescript`: ^5.2.2
--   `vite`: ^5.2.0
--   `vue-tsc`: ^2.0.6
+```bash
+make test-backend      # Rust unit tests inside Docker
+make test-integration  # HTTP + WebSocket integration tests against PostgreSQL
+```

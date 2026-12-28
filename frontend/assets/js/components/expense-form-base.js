@@ -462,7 +462,7 @@ export class ExpenseFormBase extends LitElement {
       }
       this._exchangeRateRaw = String(data.rate).replace('.', ',');
       this._rateSource = 'auto';
-      this._rateSourceLabel = data.stale ? `${data.sourceLabel} (caché)` : (data.sourceLabel || 'Automática');
+      this._rateSourceLabel = data.stale ? `${data.source_label} (caché)` : (data.source_label || 'Automática');
     } catch {
       if (this._currency !== from) return;
       this._rateError = 'Sin cotización automática. Podés ingresarla manualmente.';

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gastos-divisor-cache-v2.3.0';
+const CACHE_NAME = 'gastos-divisor-cache-v2.4.0';
 const urlsToCache = [
     '/',
     'index.html',
@@ -115,7 +115,7 @@ self.addEventListener('push', event => {
         icon: '/assets/images/icons/icon-128.png',
         badge: '/assets/images/icons/icon-128.png',
         data: {
-            url: data.data.url
+            url: data.data?.url || (data.data?.uuid ? `/group/${data.data.uuid}` : '/')
         }
     };
 

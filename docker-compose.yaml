@@ -6,9 +6,8 @@ services:
       DATABASE_URL: postgres://$DATABASE_USER:$DATABASE_PASS@db:$DATABASE_PORT/$DATABASE_NAME
       VAPID_PUBLIC_KEY: $VAPID_PUBLIC_KEY
       VAPID_PRIVATE_KEY: $VAPID_PRIVATE_KEY
-    volumes:
-      - ./backend:/usr/src/app
-      - /usr/src/app/node_modules
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:maximiliano.l.cruz@gmail.com}
+      RUST_LOG: ${RUST_LOG:-info}
     depends_on:
       db:
         condition: service_healthy

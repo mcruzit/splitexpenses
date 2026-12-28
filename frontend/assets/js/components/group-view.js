@@ -1054,7 +1054,7 @@ class GroupView extends LitElement {
           <div class="ed-cat-icon tone-${cat.tone}">${cat.icon()}</div>
           <div class="expense-row-text">
             <p class="expense-row-title truncate">${expense.description}</p>
-            <p class="expense-row-sub">Pagó ${expense.pagador} · ${splitLabel}</p>
+            <p class="expense-row-sub">Pagó ${expense.payer_name || expense.pagador || 'N/A'} · ${splitLabel}</p>
           </div>
         </div>
         <div class="expense-row-right">
@@ -1604,7 +1604,7 @@ class GroupView extends LitElement {
     };
 
     try {
-      const response = await fetch(`/api/debts/${debt.id}/toggle`, { method: 'PATCH' });
+      const response = await fetch(`/api/groups/${this._uuid}/debts/${debt.id}`, { method: 'PATCH' });
       if (!response.ok) throw new Error('Error al actualizar la deuda');
       await this.fetchGroupDetails();
     } catch (error) {
@@ -1664,8 +1664,8 @@ class GroupView extends LitElement {
 
   async handleAddExpense(expenseData) {
     const tempId = `temp-${Date.now()}`;
-    const pagador = this.group.people.find(p => Number(p.id) === Number(expenseData.person_id))?.name || 'N/A';
-    const newExpense = { ...expenseData, id: tempId, pagador };
+    const payer_name = this.group.people.find(p => Number(p.id) === Number(expenseData.person_id))?.name || 'N/A';
+    const newExpense = { ...expenseData, id: tempId, payer_name };
 
     const originalGroup = JSON.parse(JSON.stringify(this.group));
     this.group = {
@@ -1705,9 +1705,9 @@ class GroupView extends LitElement {
     const expenseIndex = this.group.expenses.findIndex(e => Number(e.id) === Number(expenseData.id));
     if (expenseIndex === -1) return;
 
-    const pagador = this.group.people.find(p => Number(p.id) === Number(expenseData.person_id))?.name || 'N/A';
+    const payer_name = this.group.people.find(p => Number(p.id) === Number(expenseData.person_id))?.name || 'N/A';
     const nextExpenses = [...this.group.expenses];
-    nextExpenses[expenseIndex] = { ...nextExpenses[expenseIndex], ...expenseData, pagador };
+    nextExpenses[expenseIndex] = { ...nextExpenses[expenseIndex], ...expenseData, payer_name };
     this.group = { ...this.group, expenses: nextExpenses };
     this.filterAndCalculateExpenses();
 

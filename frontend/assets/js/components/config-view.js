@@ -139,7 +139,10 @@ class ConfigView extends LitElement {
       if (!keyResponse.ok) {
         throw new Error('No se pudo obtener la clave pública VAPID del servidor.');
       }
-      const vapidPublicKey = (await keyResponse.text()).trim();
+      const { public_key: vapidPublicKey } = await keyResponse.json();
+      if (!vapidPublicKey) {
+        throw new Error('Clave pública VAPID inválida.');
+      }
 
       const registration = await navigator.serviceWorker.ready;
       let subscription = await registration.pushManager.getSubscription();
@@ -152,9 +155,9 @@ class ConfigView extends LitElement {
       }
 
       const promises = recentGroups.map(group => {
-        return fetch('/api/push/subscribe', {
+        return fetch(`/api/groups/${group.uuid}/push/subscribe`, {
           method: 'POST',
-          body: JSON.stringify({ subscription, groupId: group.id }),
+          body: JSON.stringify({ subscription }),
           headers: { 'Content-Type': 'application/json' }
         });
       });
