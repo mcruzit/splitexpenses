@@ -24,8 +24,22 @@ export function getFromLocalStorage(key) {
 }
 
 // --- Theme Management ---
+export const THEME_COLOR_LIGHT = '#FDF9F3';
+export const THEME_COLOR_DARK = '#1A1614';
+
 function _applyActualTheme(theme) {
-    document.documentElement.classList.toggle('ion-palette-dark', theme === 'dark');
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('ion-palette-dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && navigator.onLine) {
+        meta.content = isDark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
+    }
+}
+
+export function getActiveThemeColor() {
+    return document.documentElement.classList.contains('ion-palette-dark')
+        ? THEME_COLOR_DARK
+        : THEME_COLOR_LIGHT;
 }
 
 function _getSystemTheme() {

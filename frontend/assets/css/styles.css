@@ -1,215 +1,152 @@
 /*
- * MODERN STYLES V3
+ * DIVISOR DE GASTOS — EDITORIAL CÁLIDO (Propuesta B)
+ * Design tokens globales para modo claro y oscuro cálido (espresso)
  */
 
-/* 1. FONT & ROOT VARIABLES */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
 :root {
-    --ion-font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    /* Tipografía editorial */
+    --ed-font-serif: 'Crimson Pro', Georgia, 'Times New Roman', serif;
+    --ed-font-sans: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --ed-font-mono: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    /* Redefinición de colores base de Ionic para el tema CLARO */
-    --ion-color-primary: #6366f1;
-    --ion-color-primary-rgb: 99, 102, 241;
-    --ion-color-primary-contrast: #ffffff;
+    /* Colores — Modo Claro (Editorial Cálido) */
+    --ed-primary: #95321D;
+    --ed-on-primary: #FFFFFF;
+    --ed-primary-container: #FFDAD3;
+    --ed-on-primary-container: #640E00;
+
+    --ed-secondary: #45664E;
+    --ed-on-secondary: #FFFFFF;
+    --ed-secondary-container: #D5FADB;
+    --ed-on-secondary-container: #173722;
+
+    --ed-error: #BA1A1A;
+    --ed-on-error: #FFFFFF;
+    --ed-error-container: #FFDAD6;
+    --ed-on-error-container: #690005;
+
+    --ed-warning: #832512;
+    --ed-on-warning: #FFFFFF;
+    --ed-warning-container: #FFEDE9;
+    --ed-on-warning-container: #640E00;
+
+    --ed-surface: #FDF9F3;
+    --ed-surface-lowest: #FFFFFF;
+    --ed-surface-low: #F7F3ED;
+    --ed-surface-container: #F1EDE7;
+    --ed-surface-high: #EBE8E2;
+    --ed-surface-highest: #E6E2DC;
+
+    --ed-on-surface: #1C1C18;
+    --ed-on-surface-variant: #57423D;
+    --ed-outline: #8A716C;
+    --ed-outline-variant: #DEC0BA;
+
+    --ed-salidas-bar: #B86B4B;
+    --ed-shadow: 0 4px 14px -4px rgba(40, 23, 20, 0.06);
+    --ed-shadow-soft: 0 2px 10px -4px rgba(40, 23, 20, 0.05);
+    --ed-shadow-fab: 0 10px 24px -6px rgba(149, 50, 29, 0.42);
+    --ed-header-bg: rgba(253, 249, 243, 0.94);
+
+    /* Espaciado & Radios */
+    --ed-page-margin: 16px;
+    --ed-radius-sm: 8px;
+    --ed-radius-md: 12px;
+    --ed-radius-lg: 18px;
+    --ed-radius-xl: 24px;
+    --ed-radius-full: 9999px;
+
+    /* Movimiento */
+    --ed-ease: cubic-bezier(0.2, 0, 0, 1);
+    --ed-dur-state: 140ms;
+    --ed-dur-enter: 260ms;
+
+    /* Mapeo a variables Ionic (alerts, modals, toasts, action-sheets) */
+    --ion-font-family: var(--ed-font-sans);
+    --ion-color-primary: var(--ed-primary);
+    --ion-color-primary-rgb: 149, 50, 29;
+    --ion-color-primary-contrast: var(--ed-on-primary);
     --ion-color-primary-contrast-rgb: 255, 255, 255;
-    --ion-color-primary-shade: #575ae0;
-    --ion-color-primary-tint: #7376e2;
+    --ion-color-primary-shade: #832c19;
+    --ion-color-primary-tint: #a04734;
 
-    --ion-color-success: #22c55e;
-    --ion-color-warning: #f59e0b;
-    --ion-color-danger: #ef4444;
+    --ion-color-success: var(--ed-secondary);
+    --ion-color-warning: #B86B4B;
+    --ion-color-danger: var(--ed-error);
 
-    --ion-background-color: #f8f9fa;
-    --ion-background-color-rgb: 248,249,250;
-
-    --ion-text-color: #212529;
-    --ion-text-color-rgb: 33,37,41;
-
-    --ion-border-color: #dee2e6;
-    --ion-item-border-color: var(--ion-border-color);
-
-    --ion-card-background: #ffffff;
-    --ion-toolbar-background: var(--ion-background-color);
-    --ion-tab-bar-background: var(--ion-card-background);
-
-    /* Variables personalizadas */
-    --spacing-sm: 8px;
-    --spacing-md: 16px;
-    --spacing-lg: 24px;
-    --border-radius: 16px;
-    --card-shadow: 0 8px 16px rgba(0,0,0,0.05);
-    --card-hover-shadow: 0 12px 24px rgba(0,0,0,0.1);
+    --ion-background-color: var(--ed-surface);
+    --ion-background-color-rgb: 253, 249, 243;
+    --ion-text-color: var(--ed-on-surface);
+    --ion-text-color-rgb: 28, 28, 24;
+    --ion-border-color: var(--ed-outline-variant);
+    --ion-item-background: var(--ed-surface-lowest);
+    --ion-card-background: var(--ed-surface-lowest);
+    --ion-toolbar-background: var(--ed-surface);
 }
 
-/* Redefinición de colores base de Ionic para el tema OSCURO */
+/* Modo Oscuro Cálido (Espresso) */
 html.ion-palette-dark {
-    --ion-color-primary: #818cf8;
-    --ion-color-primary-rgb: 129, 140, 248;
-    --ion-color-primary-contrast: #111827;
-    --ion-color-primary-contrast-rgb: 17, 24, 39;
-    --ion-color-primary-shade: #717ce1;
-    --ion-color-primary-tint: #8d98e3;
+    --ed-primary: #F29B87;
+    --ed-on-primary: #3D0E04;
+    --ed-primary-container: #5E2114;
+    --ed-on-primary-container: #FFDAD3;
 
-    --ion-background-color: #111827;
-    --ion-background-color-rgb: 17,24,39;
+    --ed-secondary: #9AD4AA;
+    --ed-on-secondary: #0F2B18;
+    --ed-secondary-container: #24402D;
+    --ed-on-secondary-container: #D5FADB;
 
-    --ion-text-color: #f9fafb;
-    --ion-text-color-rgb: 249,250,251;
+    --ed-error: #FFB4AB;
+    --ed-on-error: #690005;
+    --ed-error-container: #691410;
+    --ed-on-error-container: #FFDAD6;
 
-    --ion-border-color: #374151;
-    --ion-item-border-color: var(--ion-border-color);
+    --ed-warning: #F5B19D;
+    --ed-on-warning: #3D0E04;
+    --ed-warning-container: #4E1D12;
+    --ed-on-warning-container: #FFEDE9;
 
-    --ion-card-background: #1f2937;
-    --ion-toolbar-background: var(--ion-card-background);
-    --ion-tab-bar-background: #293548;
+    --ed-surface: #1A1614;
+    --ed-surface-lowest: #241F1C;
+    --ed-surface-low: #2B2521;
+    --ed-surface-container: #332C27;
+    --ed-surface-high: #3D352F;
+    --ed-surface-highest: #483F38;
+
+    --ed-on-surface: #F4EDE6;
+    --ed-on-surface-variant: #CFC0B8;
+    --ed-outline: #A08D86;
+    --ed-outline-variant: #4D3E39;
+
+    --ed-salidas-bar: #D49378;
+    --ed-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.35);
+    --ed-shadow-soft: 0 4px 12px -4px rgba(0, 0, 0, 0.28);
+    --ed-shadow-fab: 0 10px 24px -6px rgba(0, 0, 0, 0.55);
+    --ed-header-bg: rgba(26, 22, 20, 0.94);
+
+    --ion-color-primary: var(--ed-primary);
+    --ion-color-primary-rgb: 242, 155, 135;
+    --ion-color-primary-contrast: var(--ed-on-primary);
+    --ion-color-primary-contrast-rgb: 61, 14, 4;
+    --ion-color-primary-shade: #d58877;
+    --ion-color-primary-tint: #f3a593;
+
+    --ion-color-success: var(--ed-secondary);
+    --ion-color-danger: var(--ed-error);
+
+    --ion-background-color: var(--ed-surface);
+    --ion-background-color-rgb: 26, 22, 20;
+    --ion-text-color: var(--ed-on-surface);
+    --ion-text-color-rgb: 244, 237, 230;
+    --ion-border-color: var(--ed-outline-variant);
+    --ion-item-background: var(--ed-surface-lowest);
+    --ion-card-background: var(--ed-surface-lowest);
+    --ion-toolbar-background: var(--ed-surface);
 }
 
-
-/* 3. GLOBAL STYLES */
-body {
-    transition: background-color 0.3s, color 0.3s;
+*, *::before, *::after {
+    box-sizing: border-box;
 }
-
-ion-header {
-    box-shadow: var(--card-shadow);
-}
-
-ion-header ion-toolbar {
-    --border-width: 0;
-}
-
-ion-content {
-    --padding-start: var(--spacing-md);
-    --padding-end: var(--spacing-md);
-    --padding-top: var(--spacing-md);
-    --padding-bottom: var(--spacing-md);
-}
-
-/* 4. CARD STYLES */
-@keyframes card-fade-in {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-ion-card {
-    border-radius: var(--border-radius);
-    box-shadow: var(--card-shadow);
-    margin: 0 0 var(--spacing-lg) 0 !important;
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
-    animation: card-fade-in 0.5s ease-out forwards;
-}
-
-ion-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--card-hover-shadow);
-}
-
-ion-card-header {
-    padding-bottom: var(--spacing-sm);
-}
-
-ion-card-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-}
-
-/* 5. BUTTONS & INPUTS */
-ion-button {
-    --border-radius: 25px;
-    --box-shadow: none;
-    font-weight: 600;
-    text-transform: none;
-}
-
-ion-button.ion-color-primary {
-     --box-shadow: 0 4px 10px -4px var(--ion-color-primary);
-}
-
-ion-item {
-    --padding-start: 0;
-    --inner-padding-end: 0;
-    --background: transparent;
-    --highlight-height: 2px;
-}
-
-ion-input, ion-select {
-    --background: var(--ion-background-color);
-    --padding-start: 16px;
-    --padding-end: 16px;
-    border-radius: 25px;
-    margin-top: var(--spacing-sm);
-    margin-bottom: var(--spacing-sm);
-    border: 1px solid var(--ion-border-color);
-    transition: border-color 0.3s;
-}
-
-ion-input:hover, ion-select:hover {
-    border-color: var(--ion-color-primary);
-}
-
-
-/* 6. TAB BAR */
-ion-tab-bar {
-    border-radius: 30px 30px 0 0;
-    margin: 0 10px;
-    box-shadow: 0 -5px 20px rgba(0,0,0,0.1);
-    padding-bottom: 5px;
-    padding-top: 5px;
-}
-
-ion-tab-button {
-    --color: var(--ion-text-color);
-    --color-selected: var(--ion-color-primary);
-    font-weight: 500;
-}
-
-/* 7. CONNECTION STATUS BAR */
-#connection-status {
-    width: 100%;
-    text-align: center;
-    color: white;
-    font-weight: 500;
-    font-size: 0.9rem;
-    padding: 0;
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.4s ease, padding 0.4s ease;
-}
-
-#connection-status.offline,
-#connection-status.online {
-    max-height: 40px;
-    padding: 8px 0;
-}
-
-#connection-status.offline {
-    background-color: var(--ion-color-danger);
-}
-
-#connection-status.online {
-    background-color: var(--ion-color-success);
-}
-
-/* 8. MISC & ANIMATIONS */
-@keyframes item-fade-in {
-  from { opacity: 0; transform: translateX(-10px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-ion-list ion-item {
-  animation: item-fade-in 0.4s ease-out forwards;
-  opacity: 0;
-}
-
-/* Staggered animation for list items */
-ion-list ion-item:nth-child(1) { animation-delay: 0.1s; }
-ion-list ion-item:nth-child(2) { animation-delay: 0.15s; }
-ion-list ion-item:nth-child(3) { animation-delay: 0.2s; }
-ion-list ion-item:nth-child(4) { animation-delay: 0.25s; }
-ion-list ion-item:nth-child(5) { animation-delay: 0.3s; }
-/* ... add more if needed */
-
 
 html, body, ion-app, #app {
     height: 100%;
@@ -217,34 +154,93 @@ html, body, ion-app, #app {
     margin: 0;
     padding: 0;
     overflow: hidden;
+    font-family: var(--ed-font-sans);
+    background-color: var(--ed-surface);
+    color: var(--ed-on-surface);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+#app {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
 }
 
 #app > * {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
 }
 
-ion-content {
-    position: relative;
-}
-
-.empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
+/* Barra de estado de conexión */
+#connection-status {
+    width: 100%;
     text-align: center;
-    padding: var(--spacing-lg);
-    color: var(--ion-text-color);
-    opacity: 0.7;
+    color: #FFFFFF;
+    font-family: var(--ed-font-sans);
+    font-weight: 700;
+    font-size: 0.8125rem;
+    letter-spacing: 0.01em;
+    padding: 0;
+    max-height: 0;
+    overflow: hidden;
+    flex-shrink: 0;
+    z-index: 100;
+    transition: max-height 0.3s ease, padding 0.3s ease;
 }
-.empty-state ion-icon {
-    font-size: 4rem;
-    margin-bottom: 1rem;
-    color: var(--ion-color-primary);
+
+#connection-status.offline,
+#connection-status.online {
+    max-height: 38px;
+    padding: 8px 12px;
 }
-.empty-state h3 {
-    font-weight: 600;
+
+#connection-status.offline {
+    background-color: #BA1A1A;
+}
+
+#connection-status.online {
+    background-color: #45664E;
+}
+
+/* Estilizado coherente para overlays Ionic */
+ion-modal {
+    --background: var(--ed-surface-lowest);
+    --border-radius: 24px 24px 0 0;
+}
+
+@media (min-width: 600px) {
+    ion-modal {
+        --border-radius: 24px;
+        --max-width: 480px;
+        --max-height: 92vh;
+        --box-shadow: 0 24px 48px -12px rgba(40, 23, 20, 0.28);
+    }
+}
+
+ion-alert {
+    --background: var(--ed-surface-lowest);
+    font-family: var(--ed-font-sans);
+}
+
+ion-alert .alert-wrapper {
+    border-radius: 20px !important;
+    border: 1px solid var(--ed-outline-variant);
+}
+
+ion-action-sheet {
+    --background: var(--ed-surface-lowest);
+    --color: var(--ed-on-surface);
+}
+
+ion-toast {
+    --border-radius: 16px;
+    font-family: var(--ed-font-sans);
+    font-weight: 700;
 }

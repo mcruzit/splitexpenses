@@ -6,8 +6,8 @@
     "start_url": ".",
     "display": "standalone",
     "display_override": ["window-controls-overlay"],
-    "background_color": "#ffffff",
-    "theme_color": "#3880ff",
+    "background_color": "#FDF9F3",
+    "theme_color": "#95321D",
     "icons": [
         {
             "src": "/assets/images/icons/icon-128.png",

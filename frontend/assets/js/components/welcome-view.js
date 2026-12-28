@@ -1,150 +1,547 @@
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { editorialStyles } from '../styles/editorial-styles.js';
+import { CURRENCY_LIST, ICONS } from '../constants.js';
+import { formatMoney, normalizeCurrency } from '../utils.js';
+import { getGroupFromCache } from '../cache.js';
+
+const RECENT_GROUPS_KEY = 'gastos_grupos_recientes';
 
 class WelcomeView extends LitElement {
-  static styles = css`
-    .welcome-card {
-      opacity: 0;
-      transform: translateY(20px);
-      animation: fadeInUp 0.5s ease-out forwards;
-    }
-
-    @keyframes fadeInUp {
-      to {
-        opacity: 1;
-        transform: translateY(0);
+  static styles = [
+    editorialStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: var(--ed-surface);
+        color: var(--ed-on-surface);
+        overflow: hidden;
       }
-    }
-  `;
+
+      .section-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        border-bottom: 1px solid color-mix(in srgb, var(--ed-outline-variant) 55%, transparent);
+        padding-bottom: 8px;
+      }
+
+      .groups-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .group-card {
+        cursor: pointer;
+        transition: transform var(--ed-dur-state) ease-out, box-shadow var(--ed-dur-state) ease-out, border-color var(--ed-dur-state) ease-out;
+      }
+
+      .group-card:hover {
+        border-color: var(--ed-outline-variant);
+        transform: translateY(-1px);
+      }
+
+      .group-card:active {
+        transform: scale(0.99);
+      }
+
+      .group-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .group-card-identity {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .group-card-meta {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--ed-on-surface-variant);
+      }
+
+      .group-total-strip {
+        background: var(--ed-surface-low);
+        border-radius: var(--ed-radius-md);
+        padding: 10px 14px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .group-total-values {
+        text-align: right;
+        font-family: var(--ed-font-serif);
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--ed-on-surface);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .group-card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 2px;
+      }
+
+      .quick-actions-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .action-panel {
+        background: var(--ed-surface-lowest);
+        border-radius: var(--ed-radius-xl);
+        padding: 16px;
+        border: 1px solid var(--ed-outline-variant);
+        box-shadow: var(--ed-shadow);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .action-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .currency-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .panel-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      .empty-avatar {
+        font-size: 11px;
+        color: var(--ed-on-surface-variant);
+      }
+    `
+  ];
 
   static properties = {
     recentGroups: { state: true },
+    summariesByUuid: { state: true },
+    activePanel: { state: true },
+    newGroupName: { state: true },
+    newGroupCurrency: { state: true },
+    joinCode: { state: true },
+    isSubmitting: { state: true },
     _router: { state: true }
   };
 
   constructor() {
     super();
     this.recentGroups = this.getRecentGroups();
+    this.summariesByUuid = {};
+    this.activePanel = null; // null | 'create' | 'join'
+    this.newGroupName = '';
+    this.newGroupCurrency = 'ARS';
+    this.joinCode = '';
+    this.isSubmitting = false;
     this._router = null;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    this.loadGroupSummaries();
+  }
+
+  async loadGroupSummaries() {
+    const groups = this.getRecentGroups();
+    this.recentGroups = groups;
+    if (groups.length === 0) return;
+
+    const uuids = groups.map(g => g.uuid);
+
+    // 1. Hidratar rápido desde caché local para sensación instantánea / offline
+    const cachedMap = {};
+    for (const uuid of uuids) {
+      const cached = await getGroupFromCache(uuid);
+      if (cached) {
+        const totals = {};
+        for (const exp of cached.expenses || []) {
+          const curr = normalizeCurrency(exp.currency);
+          totals[curr] = (totals[curr] || 0) + Number(exp.amount || 0);
+        }
+        const debts = cached.debts || [];
+        cachedMap[uuid] = {
+          id: cached.id,
+          uuid: cached.uuid,
+          name: cached.name,
+          default_currency: normalizeCurrency(cached.default_currency || 'ARS'),
+          people_count: (cached.people || []).length,
+          initials: (cached.people || []).slice(0, 4).map(p => (p.name || '?').trim().charAt(0).toUpperCase()),
+          totals_by_currency: totals,
+          total_debts_count: debts.length,
+          pending_debts_count: debts.filter(d => !d.is_paid).length,
+        };
+      }
+    }
+    if (Object.keys(cachedMap).length > 0) {
+      this.summariesByUuid = { ...this.summariesByUuid, ...cachedMap };
+    }
+
+    // 2. Actualizar desde backend en una sola llamada
+    try {
+      const response = await fetch('/api/groups/summaries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uuids })
+      });
+      if (!response.ok) return;
+      const summaries = await response.json();
+      const nextMap = { ...this.summariesByUuid };
+      const updatedRecent = [...this.recentGroups];
+      let recentChanged = false;
+
+      for (const s of summaries) {
+        nextMap[s.uuid] = s;
+        const idx = updatedRecent.findIndex(g => g.uuid === s.uuid);
+        if (idx > -1 && updatedRecent[idx].name !== s.name) {
+          updatedRecent[idx] = { ...updatedRecent[idx], name: s.name };
+          recentChanged = true;
+        }
+      }
+      this.summariesByUuid = nextMap;
+      if (recentChanged) {
+        localStorage.setItem(RECENT_GROUPS_KEY, JSON.stringify(updatedRecent));
+        this.recentGroups = updatedRecent;
+      }
+    } catch (error) {
+      console.warn('No se pudieron actualizar los resúmenes de grupos (posiblemente offline):', error);
+    }
+  }
+
   render() {
+    const count = this.recentGroups.length;
+    const countLabel = count === 1 ? '1 grupo' : `${count} grupos`;
+
     return html`
-      <ion-header>
-        <ion-toolbar>
-          <ion-title>Divisor de Gastos</ion-title>
-          <ion-buttons slot="end">
-            <ion-button @click=${() => this._router.navigate('/config')}>
-              <ion-icon slot="icon-only" name="settings-outline"></ion-icon>
-            </ion-button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding">
-        ${this.recentGroups.length > 0 ? this.renderRecentGroups() : ''}
-        ${this.renderCreateGroupCard()}
-        ${this.renderJoinGroupCard()}
-      </ion-content>
+      <div class="page-shell">
+        <header class="page-header">
+          <div>
+            <p class="eyebrow">Bitácora compartida</p>
+            <h1 class="headline-lg">Divisor de Gastos</h1>
+          </div>
+          <button
+            class="ed-btn-icon dark"
+            type="button"
+            aria-label="Configuración"
+            @click=${() => this._router.navigate('/config')}
+          >
+            ${ICONS.settings()}
+          </button>
+        </header>
+
+        <main class="page-main">
+          <section aria-labelledby="grupos-heading" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="section-heading">
+              <h2 id="grupos-heading" class="headline-md">Grupos Recientes</h2>
+              ${count > 0 ? html`<span class="label-sm text-muted">${countLabel}</span>` : ''}
+            </div>
+
+            ${count > 0
+              ? html`
+                <div class="groups-stack">
+                  ${this.recentGroups.map((group, idx) => this.renderGroupCard(group, idx))}
+                </div>
+              `
+              : html`
+                <div class="ed-card">
+                  <div class="ed-empty" style="padding: 20px 12px;">
+                    <div class="ed-empty-icon">${ICONS.globe()}</div>
+                    <h3 class="title-md">Tu primera bitácora</h3>
+                    <p>Creá un grupo para un viaje, un asado o los gastos de casa, o unite con un código.</p>
+                  </div>
+                </div>
+              `}
+          </section>
+
+          <section aria-label="Acciones de grupo" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="quick-actions-grid">
+              <button
+                type="button"
+                class="ed-btn-primary"
+                @click=${() => this.togglePanel('create')}
+              >
+                <span style="width:16px;height:16px;display:flex;">${ICONS.plus()}</span>
+                <span>Crear grupo</span>
+              </button>
+              <button
+                type="button"
+                class="ed-btn-secondary"
+                @click=${() => this.togglePanel('join')}
+              >
+                <span style="width:16px;height:16px;display:flex;">${ICONS.link()}</span>
+                <span>Unirse con código</span>
+              </button>
+            </div>
+
+            ${this.activePanel === 'create' ? this.renderCreatePanel() : ''}
+            ${this.activePanel === 'join' ? this.renderJoinPanel() : ''}
+          </section>
+        </main>
+      </div>
     `;
   }
 
-  renderRecentGroups() {
+  renderGroupCard(group, idx) {
+    const summary = this.summariesByUuid[group.uuid];
+    const peopleCount = summary?.people_count ?? null;
+    const initials = summary?.initials || [];
+    const totals = summary?.totals_by_currency || {};
+    const totalEntries = Object.entries(totals);
+    const hasExpenses = totalEntries.length > 0;
+    const pendingCount = summary?.pending_debts_count || 0;
+    const totalDebts = summary?.total_debts_count || 0;
+
+    let badgeClass = 'neutral';
+    let badgeText = summary ? 'Sin gastos' : 'Abierto';
+    if (hasExpenses && pendingCount === 0 && totalDebts > 0) {
+      badgeClass = 'success';
+      badgeText = 'Todo saldado';
+    } else if (pendingCount === 1) {
+      badgeClass = 'warning';
+      badgeText = '1 pago pendiente';
+    } else if (pendingCount > 1) {
+      badgeClass = 'error';
+      badgeText = `${pendingCount} pagos pendientes`;
+    } else if (hasExpenses && peopleCount < 2) {
+      badgeClass = 'neutral';
+      badgeText = 'En curso';
+    } else if (hasExpenses && totalDebts === 0) {
+      badgeClass = 'success';
+      badgeText = 'Todo saldado';
+    }
+
+    const iconTones = ['tone-primary', 'tone-secondary', 'tone-neutral'];
+    const iconTone = iconTones[idx % iconTones.length];
+    const totalLabel = hasExpenses
+      ? totalEntries.map(([curr, amt]) => formatMoney(amt, curr)).join(' / ')
+      : 'Sin gastos aún';
+
+    const metaParts = [];
+    if (peopleCount !== null) {
+      metaParts.push(peopleCount === 1 ? '1 persona' : `${peopleCount} personas`);
+    }
+    if (summary?.default_currency) {
+      metaParts.push(summary.default_currency);
+    }
+
     return html`
-      <ion-card class="welcome-card">
-        <ion-card-header>
-          <ion-card-title>Grupos Recientes</ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-          <ion-list lines="none">
-            ${this.recentGroups.map(group => html`
-              <ion-item>
-                <ion-label @click=${() => this.joinGroup(group.uuid)}>
-                  <h2>${group.name}</h2>
-                </ion-label>
-                <ion-buttons slot="end">
-                  <ion-button @click=${(e) => {
-                    e.stopPropagation();
-                    this.shareGroup(group)}}
-                   fill="clear">
-                    <ion-icon slot="icon-only" name="share-social-outline"></ion-icon>
-                  </ion-button>
-                  <ion-button @click=${(e) => {
-                    e.stopPropagation();
-                    this.confirmDelete(group)}}
-                   fill="clear">
-                    <ion-icon slot="icon-only" name="trash-outline" color="danger"></ion-icon>
-                  </ion-button>
-                </ion-buttons>
-              </ion-item>
+      <article
+        class="ed-card group-card animate-in"
+        style="animation-delay: ${Math.min(idx * 45, 200)}ms;"
+        @click=${() => this.joinGroup(group.uuid)}
+      >
+        <div class="group-card-head">
+          <div class="group-card-identity">
+            <div class="ed-cat-icon square ${iconTone}">${ICONS.globe()}</div>
+            <div style="min-width:0;">
+              <h3 class="title-md truncate">${summary?.name || group.name}</h3>
+              <p class="group-card-meta">${metaParts.length > 0 ? metaParts.join(' · ') : 'Toca para abrir'}</p>
+            </div>
+          </div>
+          <span class="ed-badge ${badgeClass}">${badgeText}</span>
+        </div>
+
+        <div class="group-total-strip">
+          <span class="body-sm text-muted">Total compartido</span>
+          <span class="group-total-values">${totalLabel}</span>
+        </div>
+
+        <div class="group-card-foot">
+          ${initials.length > 0
+            ? html`
+              <div class="avatar-stack" aria-hidden="true">
+                ${initials.slice(0, 3).map((letter, i) => html`
+                  <span class="ed-avatar tone-${i % 4}">${letter}</span>
+                `)}
+                ${peopleCount > 3
+                  ? html`<span class="ed-avatar tone-2">+${peopleCount - 3}</span>`
+                  : ''}
+              </div>
+            `
+            : html`<span class="body-sm empty-avatar">Sin integrantes</span>`}
+
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button
+              type="button"
+              class="ed-btn-icon sm"
+              aria-label="Compartir ${group.name}"
+              @click=${(e) => {
+                e.stopPropagation();
+                this.shareGroup(group);
+              }}
+            >
+              ${ICONS.share()}
+            </button>
+            <button
+              type="button"
+              class="ed-btn-icon sm danger"
+              aria-label="Eliminar ${group.name}"
+              @click=${(e) => {
+                e.stopPropagation();
+                this.confirmDelete(group);
+              }}
+            >
+              ${ICONS.trash()}
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  renderCreatePanel() {
+    return html`
+      <div class="action-panel animate-in">
+        <div class="action-panel-head">
+          <h3 class="title-md">Nuevo grupo</h3>
+          <button type="button" class="ed-btn-icon sm" aria-label="Cerrar" @click=${() => { this.activePanel = null; }}>
+            ${ICONS.close()}
+          </button>
+        </div>
+
+        <label class="field">
+          <span class="label-md text-muted">Nombre del grupo</span>
+          <input
+            id="input-crear-grupo"
+            class="ed-input"
+            type="text"
+            placeholder="Ej: Viaje a Brasil 2026"
+            .value=${this.newGroupName}
+            @input=${(e) => { this.newGroupName = e.target.value; }}
+            @keydown=${(e) => { if (e.key === 'Enter') this.createGroup(); }}
+          />
+        </label>
+
+        <div class="field">
+          <span class="label-md text-muted">Moneda principal</span>
+          <div class="currency-pills" role="group" aria-label="Moneda principal">
+            ${CURRENCY_LIST.map(curr => html`
+              <button
+                type="button"
+                class="ed-chip sm ${this.newGroupCurrency === curr.code ? 'active' : ''}"
+                @click=${() => { this.newGroupCurrency = curr.code; }}
+              >
+                ${curr.shortLabel}
+              </button>
             `)}
-          </ion-list>
-        </ion-card-content>
-      </ion-card>
+          </div>
+        </div>
+
+        <div class="panel-actions">
+          <button
+            type="button"
+            class="ed-btn-primary full"
+            ?disabled=${this.isSubmitting}
+            @click=${this.createGroup}
+          >
+            ${this.isSubmitting ? 'Creando...' : 'Crear y entrar'}
+          </button>
+        </div>
+      </div>
     `;
   }
 
-  renderCreateGroupCard() {
+  renderJoinPanel() {
     return html`
-      <ion-card class="welcome-card" style="animation-delay: 0.1s;">
-        <ion-card-header>
-          <ion-card-title>Iniciar un Nuevo Grupo</ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-          <ion-item>
-            <ion-input id="input-crear-grupo" label="Nombre del Grupo" label-placement="floating" placeholder="Ej: Viaje a la playa" clear-input="true"></ion-input>
-          </ion-item>
-          <ion-button @click=${this.createGroup} expand="block" class="ion-margin-top">Crear Grupo</ion-button>
-        </ion-card-content>
-      </ion-card>
+      <div class="action-panel animate-in">
+        <div class="action-panel-head">
+          <h3 class="title-md">Unirse con código</h3>
+          <button type="button" class="ed-btn-icon sm" aria-label="Cerrar" @click=${() => { this.activePanel = null; }}>
+            ${ICONS.close()}
+          </button>
+        </div>
+
+        <label class="field">
+          <span class="label-md text-muted">Código del grupo</span>
+          <input
+            id="input-unirse-grupo"
+            class="ed-input mono-code"
+            type="text"
+            placeholder="Pegá el código UUID del grupo"
+            .value=${this.joinCode}
+            @input=${(e) => { this.joinCode = e.target.value; }}
+            @keydown=${(e) => { if (e.key === 'Enter') this.joinGroup(null); }}
+          />
+        </label>
+
+        <button
+          type="button"
+          class="ed-btn-primary full"
+          ?disabled=${this.isSubmitting}
+          @click=${() => this.joinGroup(null)}
+        >
+          ${this.isSubmitting ? 'Buscando...' : 'Unirse al grupo'}
+        </button>
+      </div>
     `;
   }
 
-  renderJoinGroupCard() {
-    return html`
-      <ion-card class="welcome-card" style="animation-delay: 0.2s;">
-        <ion-card-header>
-          <ion-card-title>Unirse a un Grupo Existente</ion-card-title>
-        </ion-card-header>
-        <ion-card-content>
-          <ion-item>
-            <ion-input id="input-unirse-grupo" label="Código del Grupo" label-placement="floating" placeholder="Ingresa el código" clear-input="true"></ion-input>
-          </ion-item>
-          <ion-button @click=${() => this.joinGroup(null)} expand="block" class="ion-margin-top">Unirse</ion-button>
-        </ion-card-content>
-      </ion-card>
-    `;
+  togglePanel(panel) {
+    this.activePanel = this.activePanel === panel ? null : panel;
+    if (this.activePanel === 'create') {
+      setTimeout(() => this.shadowRoot?.getElementById('input-crear-grupo')?.focus(), 80);
+    } else if (this.activePanel === 'join') {
+      setTimeout(() => this.shadowRoot?.getElementById('input-unirse-grupo')?.focus(), 80);
+    }
   }
 
   async createGroup() {
-    const input = this.shadowRoot.getElementById('input-crear-grupo');
-    const groupName = input.value.trim();
+    const groupName = this.newGroupName.trim();
     if (!groupName) {
-      this.showAlert('Por favor, ingresa un nombre para el grupo.');
+      this.showAlert('Por favor, ingresá un nombre para el grupo.');
       return;
     }
 
+    this.isSubmitting = true;
     try {
       const response = await fetch('/api/groups', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: groupName }),
+        body: JSON.stringify({
+          name: groupName,
+          default_currency: this.newGroupCurrency
+        }),
       });
       const group = await response.json();
       if (!response.ok) throw new Error(group.error || 'Error al crear el grupo');
-      
+
       this.saveRecentGroup(group);
       this._router.navigate(`/group/${group.uuid}`);
     } catch (error) {
       this.showAlert(`No se pudo crear el grupo: ${error.message}`, 'Error');
+    } finally {
+      this.isSubmitting = false;
     }
   }
 
   async joinGroup(uuid) {
-    const groupUuid = uuid || this.shadowRoot.getElementById('input-unirse-grupo').value.trim();
+    const groupUuid = (uuid || this.joinCode || '').trim();
     if (!groupUuid) {
-      this.showAlert('Por favor, ingresa un código de grupo válido.');
+      this.showAlert('Por favor, ingresá un código de grupo válido.');
       return;
     }
 
+    this.isSubmitting = true;
     try {
       const response = await fetch(`/api/groups/${groupUuid}`);
       const group = await response.json();
@@ -154,12 +551,14 @@ class WelcomeView extends LitElement {
       this._router.navigate(`/group/${group.uuid}`);
     } catch (error) {
       this.showAlert(`No se pudo unir al grupo: ${error.message}`, 'Error');
+    } finally {
+      this.isSubmitting = false;
     }
   }
 
   async confirmDelete(group) {
     const actionSheet = document.createElement('ion-action-sheet');
-    actionSheet.header = 'Eliminar Grupo';
+    actionSheet.header = `Eliminar "${group.name}"`;
     actionSheet.buttons = [
       {
         text: 'Eliminar para todos',
@@ -186,8 +585,11 @@ class WelcomeView extends LitElement {
   deleteGroupFromMyList(group) {
     let recentGroups = this.getRecentGroups();
     recentGroups = recentGroups.filter(g => g.uuid !== group.uuid);
-    localStorage.setItem('gastos_grupos_recientes', JSON.stringify(recentGroups));
+    localStorage.setItem(RECENT_GROUPS_KEY, JSON.stringify(recentGroups));
     this.recentGroups = recentGroups;
+    const nextSummaries = { ...this.summariesByUuid };
+    delete nextSummaries[group.uuid];
+    this.summariesByUuid = nextSummaries;
   }
 
   async deleteGroupForAll(group) {
@@ -200,21 +602,26 @@ class WelcomeView extends LitElement {
         throw new Error(error.error || 'Error al eliminar el grupo');
       }
       this.deleteGroupFromMyList(group);
+      this.presentToast('Grupo eliminado.', 'success');
     } catch (error) {
       this.showAlert(`No se pudo eliminar el grupo: ${error.message}`, 'Error');
     }
   }
 
   getRecentGroups() {
-    return JSON.parse(localStorage.getItem('gastos_grupos_recientes')) || [];
+    try {
+      return JSON.parse(localStorage.getItem(RECENT_GROUPS_KEY)) || [];
+    } catch {
+      return [];
+    }
   }
 
   saveRecentGroup(group) {
     let recentGroups = this.getRecentGroups();
     recentGroups = recentGroups.filter(g => g.uuid !== group.uuid);
     recentGroups.unshift({ id: group.id, name: group.name, uuid: group.uuid });
-    localStorage.setItem('gastos_grupos_recientes', JSON.stringify(recentGroups.slice(0, 5)));
-    this.recentGroups = recentGroups;
+    localStorage.setItem(RECENT_GROUPS_KEY, JSON.stringify(recentGroups.slice(0, 10)));
+    this.recentGroups = recentGroups.slice(0, 10);
   }
 
   async showAlert(message, header = 'Atención') {
@@ -228,30 +635,30 @@ class WelcomeView extends LitElement {
 
   async shareGroup(group) {
     const shareData = {
-        title: `Únete a mi grupo: ${group.name}`,
-        text: `Usa este código para unirte al grupo y dividir gastos: ${group.uuid}`,
-        url: `${window.location.origin}?join=${group.uuid}`
+      title: `Únete a mi grupo: ${group.name}`,
+      text: `Usa este código para unirte al grupo y dividir gastos: ${group.uuid}`,
+      url: `${window.location.origin}?join=${group.uuid}`
     };
 
     if (navigator.share) {
-        try {
-            await navigator.share(shareData);
-        } catch (error) {
-            if (error.name !== 'AbortError') {
-                console.error('Error al usar Web Share API:', error);
-                this.presentToast('Ocurrió un error al intentar compartir.', 'danger');
-            }
+      try {
+        await navigator.share(shareData);
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          console.error('Error al usar Web Share API:', error);
+          this.presentToast('Ocurrió un error al intentar compartir.', 'danger');
         }
+      }
     } else if (navigator.clipboard && window.isSecureContext) {
-        try {
-            await navigator.clipboard.writeText(`${shareData.text}\n${shareData.url}`);
-            this.presentToast('¡Enlace de invitación copiado al portapapeles!', 'success');
-        } catch (error) {
-            console.error('Error al copiar al portapapeles:', error);
-            this.showManualCopyAlert(shareData.text, shareData.url);
-        }
-    } else {
+      try {
+        await navigator.clipboard.writeText(`${shareData.text}\n${shareData.url}`);
+        this.presentToast('¡Enlace de invitación copiado al portapapeles!', 'success');
+      } catch (error) {
+        console.error('Error al copiar al portapapeles:', error);
         this.showManualCopyAlert(shareData.text, shareData.url);
+      }
+    } else {
+      this.showManualCopyAlert(shareData.text, shareData.url);
     }
   }
 
@@ -260,14 +667,14 @@ class WelcomeView extends LitElement {
     alert.header = 'Comparte este enlace';
     alert.message = 'Copia el siguiente texto y compártelo:';
     alert.inputs = [
-        {
-            type: 'textarea',
-            value: `${text}\n${url}`,
-            attributes: {
-                readonly: true,
-                style: 'height: 100px;'
-            }
+      {
+        type: 'textarea',
+        value: `${text}\n${url}`,
+        attributes: {
+          readonly: true,
+          style: 'height: 100px;'
         }
+      }
     ];
     alert.buttons = ['OK'];
     document.body.appendChild(alert);
@@ -277,14 +684,12 @@ class WelcomeView extends LitElement {
   async presentToast(message, color = 'primary') {
     const toast = document.createElement('ion-toast');
     toast.message = message;
-    toast.duration = 3000;
+    toast.duration = 2800;
     toast.color = color;
     toast.position = 'top';
     document.body.appendChild(toast);
     await toast.present();
   }
-
-  
 }
 
 customElements.define('welcome-view', WelcomeView);
