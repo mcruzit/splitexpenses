@@ -98,6 +98,15 @@ export function getCategory(categoryId) {
 }
 
 export const ICONS = {
+  brandLogo: () => html`
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M 10 4 H 38 A 3.5 3.5 0 0 1 41.5 7.5 V 11 L 6.5 35.5 V 27.5 A 3.5 3.5 0 0 0 6.5 20.5 V 7.5 A 3.5 3.5 0 0 1 10 4 Z" fill="var(--ed-primary)"/>
+      <rect x="12.5" y="10.5" width="14" height="2.4" rx="1.2" fill="#FDF9F3"/>
+      <rect x="12.5" y="15.5" width="9" height="2.2" rx="1.1" fill="#FFDAD3"/>
+      <path d="M 41.5 14.5 V 20.5 A 3.5 3.5 0 0 0 41.5 27.5 V 40.5 A 3.5 3.5 0 0 1 38 44 H 10 A 3.5 3.5 0 0 1 6.5 40.5 V 39.5 L 41.5 14.5 Z" fill="var(--ed-secondary)"/>
+      <rect x="20.5" y="34" width="14.5" height="2.4" rx="1.2" fill="#FDF9F3"/>
+    </svg>
+  `,
   settings: () => html`
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3"/>

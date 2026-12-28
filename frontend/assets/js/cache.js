@@ -1,6 +1,6 @@
 // Usar un nombre de caché consistente es crucial. Exportarlo permite
 // que tanto el Service Worker como la aplicación usen la misma constante.
-export const CACHE_NAME = 'gastos-divisor-cache-v2.0.0';
+export const CACHE_NAME = 'gastos-divisor-cache-v2.1.0';
 
 /**
  * Abre la caché utilizada por la aplicación.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect x="0.75" y="0.75" width="118.5" height="118.5" rx="26" fill="#FDF9F3" stroke="#DEC0BA" stroke-width="1.5"/>
+  <!-- Mitad superior terracota -->
+  <path d="M 32 20 H 88 A 8 8 0 0 1 96 28 V 33 L 24 85 V 68 A 8 8 0 0 0 24 52 V 28 A 8 8 0 0 1 32 20 Z" fill="#95321D"/>
+  <rect x="36" y="34" width="32" height="5" rx="2.5" fill="#FDF9F3" fill-opacity="0.92"/>
+  <rect x="36" y="45" width="20" height="4.5" rx="2.25" fill="#FFDAD3" fill-opacity="0.88"/>
+  <!-- Mitad inferior verde salvia -->
+  <path d="M 96 39 V 52 A 8 8 0 0 0 96 68 V 92 A 8 8 0 0 1 88 100 H 32 A 8 8 0 0 1 24 92 V 91 L 96 39 Z" fill="#45664E"/>
+  <rect x="52" y="79" width="32" height="5" rx="2.5" fill="#FDF9F3" fill-opacity="0.92"/>
+  <circle cx="80" cy="68" r="3" fill="#D5FADB"/>
+</svg>

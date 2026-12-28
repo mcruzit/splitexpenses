@@ -19,6 +19,28 @@ class WelcomeView extends LitElement {
         overflow: hidden;
       }
 
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        min-width: 0;
+      }
+
+      .brand-mark {
+        width: 38px;
+        height: 38px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .brand-mark svg {
+        width: 38px;
+        height: 38px;
+        display: block;
+      }
+
       .section-heading {
         display: flex;
         align-items: baseline;
@@ -235,9 +257,12 @@ class WelcomeView extends LitElement {
     return html`
       <div class="page-shell">
         <header class="page-header">
-          <div>
-            <p class="eyebrow">Bitácora compartida</p>
-            <h1 class="headline-lg">Divisor de Gastos</h1>
+          <div class="brand-lockup">
+            <div class="brand-mark">${ICONS.brandLogo()}</div>
+            <div style="min-width:0;">
+              <p class="eyebrow">Bitácora compartida</p>
+              <h1 class="headline-lg">Divisor de Gastos</h1>
+            </div>
           </div>
           <button
             class="ed-btn-icon dark"

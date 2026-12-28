@@ -1,9 +1,10 @@
-const CACHE_NAME = 'gastos-divisor-cache-v2.0.0';
+const CACHE_NAME = 'gastos-divisor-cache-v2.1.0';
 const urlsToCache = [
     '/',
     'index.html',
     'manifest.json',
     'favicon.ico',
+    'favicon.svg',
     '/assets/css/styles.css',
     '/assets/js/app.js',
     '/assets/js/router.js',
@@ -21,7 +22,9 @@ const urlsToCache = [
     '/assets/js/components/group-view.js',
     '/assets/js/components/welcome-view.js',
     '/assets/js/components/config-view.js',
+    '/assets/images/icons/icon.svg',
     '/assets/images/icons/icon-128.png',
+    '/assets/images/icons/icon-192.png',
     '/assets/images/icons/icon-512.png',
     'https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@600;700&family=Lato:wght@400;700&family=Source+Code+Pro:wght@500&display=swap',
     'https://cdn.jsdelivr.net/npm/@ionic/core/css/ionic.bundle.css',
@@ -105,8 +108,8 @@ self.addEventListener('push', event => {
 
     const options = {
         body: data.body,
-        icon: 'images/icons/icon-128.png',
-        badge: 'images/icons/icon-128.png',
+        icon: '/assets/images/icons/icon-128.png',
+        badge: '/assets/images/icons/icon-128.png',
         data: {
             url: data.data.url
         }
@@ -186,7 +189,7 @@ async function syncPendingMutations() {
             });
             self.registration.showNotification('¡Estás de vuelta!', {
                 body: 'Tus cambios pendientes han sido sincronizados.',
-                icon: 'images/icons/icon-128.png'
+                icon: '/assets/images/icons/icon-128.png'
             });
         }
     } catch (error) {
