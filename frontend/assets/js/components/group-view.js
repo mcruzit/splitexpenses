@@ -325,6 +325,89 @@ class GroupView extends LitElement {
       .spinning svg {
         animation: spin 0.9s linear infinite;
       }
+
+      /* ---- Desktop Todo-en-uno (2D) ---- */
+      .desktop-add-btn,
+      .desktop-add-person-btn {
+        display: none;
+      }
+
+      .group-pane {
+        display: none;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+
+      .group-pane.is-active {
+        display: flex;
+      }
+
+      .group-right-stack {
+        display: contents;
+      }
+
+      .filters-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      @media (min-width: 1024px) {
+        .ed-tab-bar,
+        .ed-fab {
+          display: none !important;
+        }
+
+        .desktop-add-btn {
+          display: inline-flex;
+          margin-left: 6px;
+        }
+
+        .desktop-add-person-btn {
+          display: inline-flex;
+        }
+
+        .group-layout {
+          display: grid;
+          grid-template-columns: minmax(0, 1.6fr) minmax(350px, 1fr);
+          gap: 28px;
+          align-items: start;
+        }
+
+        .group-pane {
+          display: flex !important;
+        }
+
+        .group-right-stack {
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+          min-width: 0;
+        }
+
+        .ed-summary-card.has-breakdown {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+          gap: 24px;
+          align-items: center;
+        }
+
+        .ed-summary-card.has-breakdown .category-breakdown {
+          padding-top: 0;
+          border-top: none;
+          padding-left: 24px;
+          border-left: 1px solid var(--ed-surface-container);
+        }
+
+        .filters-bar {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px 16px;
+        }
+      }
     `
   ];
 
@@ -611,7 +694,7 @@ class GroupView extends LitElement {
   render() {
     if (!this.group) {
       return html`
-        <div class="page-shell">
+        <div class="page-shell desktop-wide">
           <header class="page-header compact">
             <div class="header-left">
               <button class="ed-btn-icon dark" type="button" aria-label="Volver" @click=${() => this._router.navigate('/')}>
@@ -631,7 +714,7 @@ class GroupView extends LitElement {
     const canAddExpense = (this.group.people || []).length > 0;
 
     return html`
-      <div class="page-shell">
+      <div class="page-shell desktop-wide">
         <header class="page-header compact">
           <div class="header-left">
             <button
@@ -670,13 +753,30 @@ class GroupView extends LitElement {
             >
               ${ICONS.share()}
             </button>
+            <button
+              class="ed-btn-primary sm desktop-add-btn"
+              type="button"
+              ?disabled=${!canAddExpense}
+              @click=${() => this.presentExpenseModal()}
+            >
+              <span style="width:15px;height:15px;display:flex;">${ICONS.plus()}</span>
+              <span>Agregar gasto</span>
+            </button>
           </div>
         </header>
 
-        <main class="page-main with-bottom-nav">
-          ${this.activeTab === 'expenses' ? this.renderExpensesTab() : ''}
-          ${this.activeTab === 'debts' ? this.renderDebtsTab() : ''}
-          ${this.activeTab === 'people' ? this.renderPeopleTab() : ''}
+        <main class="page-main with-bottom-nav group-layout">
+          <div class="group-pane pane-expenses ${this.activeTab === 'expenses' ? 'is-active' : ''}">
+            ${this.renderExpensesTab()}
+          </div>
+          <div class="group-right-stack">
+            <div class="group-pane pane-debts ${this.activeTab === 'debts' ? 'is-active' : ''}">
+              ${this.renderDebtsTab()}
+            </div>
+            <div class="group-pane pane-people ${this.activeTab === 'people' ? 'is-active' : ''}">
+              ${this.renderPeopleTab()}
+            </div>
+          </div>
         </main>
 
         <button
@@ -743,7 +843,7 @@ class GroupView extends LitElement {
     const grouped = this.getGroupedExpenses();
 
     return html`
-      <article class="ed-card animate-in">
+      <article class="ed-card ed-summary-card ${breakdown.length > 0 ? 'has-breakdown' : ''} animate-in">
         <div class="summary-top">
           <div>
             <p class="label-sm text-muted" style="margin:0 0 2px;">
@@ -839,48 +939,54 @@ class GroupView extends LitElement {
           : ''}
       </article>
 
-      ${groupCurrencies.length > 1
+      ${(groupCurrencies.length > 1) || (people.length > 0 && expenses.length > 0)
         ? html`
-          <div class="scroll-row" role="group" aria-label="Filtrar por moneda">
-            <button
-              type="button"
-              class="ed-chip sm ${this.currencyFilter === 'all' ? 'active-soft' : ''}"
-              @click=${() => this.setCurrencyFilter('all')}
-            >
-              Todas las monedas
-            </button>
-            ${groupCurrencies.map(curr => html`
-              <button
-                type="button"
-                class="ed-chip sm ${this.currencyFilter === curr ? 'active-soft' : ''}"
-                @click=${() => this.setCurrencyFilter(curr)}
-              >
-                ${CURRENCY_LIST.find(c => c.code === curr)?.shortLabel || curr}
-              </button>
-            `)}
-          </div>
-        `
-        : ''}
+          <div class="filters-bar">
+            ${groupCurrencies.length > 1
+              ? html`
+                <div class="scroll-row" role="group" aria-label="Filtrar por moneda">
+                  <button
+                    type="button"
+                    class="ed-chip sm ${this.currencyFilter === 'all' ? 'active-soft' : ''}"
+                    @click=${() => this.setCurrencyFilter('all')}
+                  >
+                    Todas las monedas
+                  </button>
+                  ${groupCurrencies.map(curr => html`
+                    <button
+                      type="button"
+                      class="ed-chip sm ${this.currencyFilter === curr ? 'active-soft' : ''}"
+                      @click=${() => this.setCurrencyFilter(curr)}
+                    >
+                      ${CURRENCY_LIST.find(c => c.code === curr)?.shortLabel || curr}
+                    </button>
+                  `)}
+                </div>
+              `
+              : ''}
 
-      ${people.length > 0 && expenses.length > 0
-        ? html`
-          <div class="scroll-row" role="group" aria-label="Filtrar por persona">
-            <button
-              type="button"
-              class="ed-chip ${this.expenseFilter === 'all' ? 'active' : ''}"
-              @click=${() => this.setExpenseFilter('all')}
-            >
-              Todos
-            </button>
-            ${people.map(person => html`
-              <button
-                type="button"
-                class="ed-chip ${String(this.expenseFilter) === String(person.id) ? 'active' : ''}"
-                @click=${() => this.setExpenseFilter(person.id)}
-              >
-                ${person.name}
-              </button>
-            `)}
+            ${people.length > 0 && expenses.length > 0
+              ? html`
+                <div class="scroll-row" role="group" aria-label="Filtrar por persona">
+                  <button
+                    type="button"
+                    class="ed-chip ${this.expenseFilter === 'all' ? 'active' : ''}"
+                    @click=${() => this.setExpenseFilter('all')}
+                  >
+                    Todos
+                  </button>
+                  ${people.map(person => html`
+                    <button
+                      type="button"
+                      class="ed-chip ${String(this.expenseFilter) === String(person.id) ? 'active' : ''}"
+                      @click=${() => this.setExpenseFilter(person.id)}
+                    >
+                      ${person.name}
+                    </button>
+                  `)}
+                </div>
+              `
+              : ''}
           </div>
         `
         : ''}
@@ -1194,7 +1300,7 @@ class GroupView extends LitElement {
     const people = this.group.people || [];
 
     return html`
-      <article class="ed-card animate-in">
+      <article class="ed-card ed-summary-card ${breakdown.length > 0 ? 'has-breakdown' : ''} animate-in">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <div>
             <p class="label-sm text-muted" style="margin:0 0 2px;">Código de invitación</p>
@@ -1213,9 +1319,19 @@ class GroupView extends LitElement {
       </article>
 
       <section style="display:flex; flex-direction:column; gap:10px;" aria-label="Integrantes del grupo">
-        <div style="display:flex; align-items:baseline; justify-content:space-between; padding:0 4px;">
-          <h2 class="title-md">Integrantes</h2>
-          <span class="label-sm text-muted">${people.length === 1 ? '1 persona' : `${people.length} personas`}</span>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 4px;">
+          <div style="display:flex; align-items:baseline; gap:8px;">
+            <h2 class="title-md">Integrantes</h2>
+            <span class="label-sm text-muted">${people.length === 1 ? '1 persona' : `${people.length} personas`}</span>
+          </div>
+          <button
+            type="button"
+            class="ed-btn-secondary sm desktop-add-person-btn"
+            @click=${() => this.presentPersonModal()}
+          >
+            <span style="width:14px;height:14px;display:flex;">${ICONS.plus()}</span>
+            <span>Persona</span>
+          </button>
         </div>
 
         ${people.length === 0
@@ -1457,6 +1573,7 @@ class GroupView extends LitElement {
       return;
     }
     const modal = document.createElement('ion-modal');
+    modal.classList.add('expense-modal');
     modal.component = expense ? 'edit-expense-view' : 'add-expense-view';
     modal.componentProps = {
       _uuid: this._uuid,

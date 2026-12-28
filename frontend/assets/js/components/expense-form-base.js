@@ -252,6 +252,59 @@ export class ExpenseFormBase extends LitElement {
       .spinning svg {
         animation: rateSpin 0.9s linear infinite;
       }
+
+      /* ---- Desktop Modal 2 columnas (3D) ---- */
+      .form-grid,
+      .form-col {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+
+      .desktop-cancel-btn {
+        display: none;
+      }
+
+      .footer-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      @media (min-width: 840px) {
+        .modal-header {
+          padding: 16px 24px;
+        }
+
+        .modal-body {
+          padding: 20px 24px;
+        }
+
+        .form-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+          gap: 24px;
+          align-items: start;
+        }
+
+        .modal-footer {
+          padding: 14px 24px;
+        }
+
+        .footer-actions {
+          justify-content: flex-end;
+        }
+
+        .desktop-cancel-btn {
+          display: inline-flex;
+        }
+
+        .footer-actions .ed-btn-primary.full {
+          width: auto;
+          min-width: 190px;
+        }
+      }
     `
   ];
 
@@ -515,198 +568,205 @@ export class ExpenseFormBase extends LitElement {
         </header>
 
         <main class="modal-body">
-          <section class="ed-amount-box" aria-label="Monto y moneda">
-            <div class="currency-row">
-              <label for="gasto-monto" class="label-sm text-muted">Monto</label>
-              <div class="currency-pills" role="group" aria-label="Moneda">
-                ${CURRENCY_LIST.map(curr => html`
+          <div class="form-grid">
+            <div class="form-col">
+              <section class="ed-amount-box" aria-label="Monto y moneda">
+                <div class="currency-row">
+                  <label for="gasto-monto" class="label-sm text-muted">Monto</label>
+                  <div class="currency-pills" role="group" aria-label="Moneda">
+                    ${CURRENCY_LIST.map(curr => html`
+                      <button
+                        type="button"
+                        class="ed-chip sm ${this._currency === curr.code ? 'active' : ''}"
+                        @click=${() => this.selectCurrency(curr.code)}
+                      >
+                        ${curr.shortLabel}
+                      </button>
+                    `)}
+                  </div>
+                </div>
+                <div class="ed-amount-row">
+                  <span class="headline-md text-muted">${activeCurrency.prefix}</span>
+                  <input
+                    id="gasto-monto"
+                    class="ed-amount-input"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0,00"
+                    .value=${this._amountRaw}
+                    @input=${(e) => { this._amountRaw = e.target.value; }}
+                  />
+                </div>
+              </section>
+
+              ${this._currency !== normalizeCurrency(this.defaultCurrency || 'ARS')
+                ? this.renderExchangeRateBox(parsedTotal)
+                : ''}
+
+              <label class="field">
+                <span class="label-md text-muted">Descripción</span>
+                <input
+                  id="input-descripcion-gasto"
+                  class="ed-input"
+                  type="text"
+                  placeholder="Ej. Cena en la playa"
+                  .value=${this._description}
+                  @input=${(e) => { this._description = e.target.value; }}
+                />
+              </label>
+
+              <section class="field" aria-label="Categoría">
+                <span class="label-md text-muted">Categoría</span>
+                <div class="cat-grid">
+                  ${CATEGORIES.map(cat => html`
+                    <button
+                      type="button"
+                      class="ed-chip sm ${this._category === cat.id ? 'active-soft' : ''}"
+                      @click=${() => { this._category = cat.id; }}
+                    >
+                      ${cat.icon()}
+                      <span>${cat.label}</span>
+                    </button>
+                  `)}
+                </div>
+              </section>
+
+              <label class="field">
+                <span class="label-md text-muted">Fecha</span>
+                <div class="input-icon-wrap">
+                  <span class="leading-icon">${ICONS.calendar()}</span>
+                  <input
+                    id="input-fecha-gasto"
+                    class="ed-input with-icon"
+                    type="date"
+                    .value=${this._date}
+                    @input=${(e) => { this._date = e.target.value; }}
+                  />
+                </div>
+              </label>
+            </div>
+
+            <div class="form-col">
+              <section class="field" aria-label="Pagado por">
+                <span class="label-md text-muted">Pagado por</span>
+                <div class="payer-grid">
+                  ${this.people.map(person => html`
+                    <button
+                      type="button"
+                      class="payer-chip ${Number(this._payerId) === Number(person.id) ? 'active' : ''}"
+                      @click=${() => { this._payerId = Number(person.id); }}
+                    >
+                      <span class="avatar-dot">${getInitials(person.name)}</span>
+                      <span class="truncate">${person.name}</span>
+                    </button>
+                  `)}
+                </div>
+              </section>
+
+              <section class="split-section" aria-labelledby="division-heading">
+                <div class="split-header">
+                  <h2 id="division-heading" class="label-md text-muted" style="margin:0;">División del gasto</h2>
+                  ${this._splitType === 'equal'
+                    ? html`<span class="label-sm text-secondary tabular-nums">${formatMoney(equalPerPerson, this._currency)} c/u</span>`
+                    : html`
+                      <span class="label-sm tabular-nums ${exactMatches ? 'text-secondary' : 'text-error'}">
+                        ${parsedTotal === 0
+                          ? 'Ingresá el monto'
+                          : exactMatches
+                            ? 'Cuadra exacto'
+                            : exactDiff > 0
+                              ? `Faltan ${formatMoney(exactDiff, this._currency)}`
+                              : `Sobra ${formatMoney(Math.abs(exactDiff), this._currency)}`}
+                      </span>
+                    `}
+                </div>
+
+                <div class="ed-segmented" role="tablist" aria-label="Modo de división">
                   <button
                     type="button"
-                    class="ed-chip sm ${this._currency === curr.code ? 'active' : ''}"
-                    @click=${() => this.selectCurrency(curr.code)}
+                    role="tab"
+                    aria-selected=${this._splitType === 'equal'}
+                    class="${this._splitType === 'equal' ? 'active' : ''}"
+                    @click=${() => this.switchSplitType('equal')}
                   >
-                    ${curr.shortLabel}
+                    Partes iguales
                   </button>
-                `)}
-              </div>
-            </div>
-            <div class="ed-amount-row">
-              <span class="headline-md text-muted">${activeCurrency.prefix}</span>
-              <input
-                id="gasto-monto"
-                class="ed-amount-input"
-                type="text"
-                inputmode="decimal"
-                placeholder="0,00"
-                .value=${this._amountRaw}
-                @input=${(e) => { this._amountRaw = e.target.value; }}
-              />
-            </div>
-          </section>
-
-          ${this._currency !== normalizeCurrency(this.defaultCurrency || 'ARS')
-            ? this.renderExchangeRateBox(parsedTotal)
-            : ''}
-
-          <label class="field">
-            <span class="label-md text-muted">Descripción</span>
-            <input
-              id="input-descripcion-gasto"
-              class="ed-input"
-              type="text"
-              placeholder="Ej. Cena en la playa"
-              .value=${this._description}
-              @input=${(e) => { this._description = e.target.value; }}
-            />
-          </label>
-
-          <section class="field" aria-label="Categoría">
-            <span class="label-md text-muted">Categoría</span>
-            <div class="cat-grid">
-              ${CATEGORIES.map(cat => html`
-                <button
-                  type="button"
-                  class="ed-chip sm ${this._category === cat.id ? 'active-soft' : ''}"
-                  @click=${() => { this._category = cat.id; }}
-                >
-                  ${cat.icon()}
-                  <span>${cat.label}</span>
-                </button>
-              `)}
-            </div>
-          </section>
-
-          ${this._currency !== normalizeCurrency(this.defaultCurrency || 'ARS')
-            ? this.renderExchangeRateBox(parsedTotal)
-            : ''}
-
-          <label class="field">
-            <span class="label-md text-muted">Fecha</span>
-            <div class="input-icon-wrap">
-              <span class="leading-icon">${ICONS.calendar()}</span>
-              <input
-                id="input-fecha-gasto"
-                class="ed-input with-icon"
-                type="date"
-                .value=${this._date}
-                @input=${(e) => { this._date = e.target.value; }}
-              />
-            </div>
-          </label>
-
-          <section class="field" aria-label="Pagado por">
-            <span class="label-md text-muted">Pagado por</span>
-            <div class="payer-grid">
-              ${this.people.map(person => html`
-                <button
-                  type="button"
-                  class="payer-chip ${Number(this._payerId) === Number(person.id) ? 'active' : ''}"
-                  @click=${() => { this._payerId = Number(person.id); }}
-                >
-                  <span class="avatar-dot">${getInitials(person.name)}</span>
-                  <span class="truncate">${person.name}</span>
-                </button>
-              `)}
-            </div>
-          </section>
-
-          <section class="split-section" aria-labelledby="division-heading">
-            <div class="split-header">
-              <h2 id="division-heading" class="label-md text-muted" style="margin:0;">División del gasto</h2>
-              ${this._splitType === 'equal'
-                ? html`<span class="label-sm text-secondary tabular-nums">${formatMoney(equalPerPerson, this._currency)} c/u</span>`
-                : html`
-                  <span class="label-sm tabular-nums ${exactMatches ? 'text-secondary' : 'text-error'}">
-                    ${parsedTotal === 0
-                      ? 'Ingresá el monto'
-                      : exactMatches
-                        ? 'Cuadra exacto'
-                        : exactDiff > 0
-                          ? `Faltan ${formatMoney(exactDiff, this._currency)}`
-                          : `Sobra ${formatMoney(Math.abs(exactDiff), this._currency)}`}
-                  </span>
-                `}
-            </div>
-
-            <div class="ed-segmented" role="tablist" aria-label="Modo de división">
-              <button
-                type="button"
-                role="tab"
-                aria-selected=${this._splitType === 'equal'}
-                class="${this._splitType === 'equal' ? 'active' : ''}"
-                @click=${() => this.switchSplitType('equal')}
-              >
-                Partes iguales
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected=${this._splitType === 'exact'}
-                class="${this._splitType === 'exact' ? 'active' : ''}"
-                @click=${() => this.switchSplitType('exact')}
-              >
-                Montos desiguales
-              </button>
-            </div>
-
-            ${this._splitType === 'exact' && parsedTotal > 0
-              ? html`
-                <div class="split-helper-row">
-                  <button type="button" class="ed-chip sm" @click=${this.fillExactEqually}>
-                    Repartir en partes iguales
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected=${this._splitType === 'exact'}
+                    class="${this._splitType === 'exact' ? 'active' : ''}"
+                    @click=${() => this.switchSplitType('exact')}
+                  >
+                    Montos desiguales
                   </button>
                 </div>
-              `
-              : ''}
 
-            <div class="split-list">
-              ${this.people.map(person => {
-                const pid = Number(person.id);
-                if (this._splitType === 'equal') {
-                  const checked = this._selectedParticipantIds.includes(pid);
-                  return html`
-                    <label class="split-row">
-                      <div class="split-row-left">
-                        <input
-                          type="checkbox"
-                          class="split-checkbox"
-                          .checked=${checked}
-                          @change=${(e) => this.toggleParticipant(pid, e.target.checked)}
-                        />
-                        <span class="body-md truncate">${person.name}</span>
-                      </div>
-                      <span class="label-lg tabular-nums ${checked ? '' : 'text-muted'}">
-                        ${checked ? formatMoney(this.getEqualPreviewAmount(pid), this._currency) : '—'}
-                      </span>
-                    </label>
-                  `;
-                }
-
-                return html`
-                  <div class="split-row" style="cursor:default;">
-                    <span class="body-md truncate">${person.name}</span>
-                    <div class="exact-input-wrap">
-                      <span class="label-sm text-muted">${activeCurrency.prefix}</span>
-                      <input
-                        type="text"
-                        inputmode="decimal"
-                        class="exact-input"
-                        placeholder="0,00"
-                        .value=${this._exactAmounts[pid] ?? ''}
-                        @input=${(e) => this.updateExactAmount(pid, e.target.value)}
-                      />
+                ${this._splitType === 'exact' && parsedTotal > 0
+                  ? html`
+                    <div class="split-helper-row">
+                      <button type="button" class="ed-chip sm" @click=${this.fillExactEqually}>
+                        Repartir en partes iguales
+                      </button>
                     </div>
-                  </div>
-                `;
-              })}
+                  `
+                  : ''}
+
+                <div class="split-list">
+                  ${this.people.map(person => {
+                    const pid = Number(person.id);
+                    if (this._splitType === 'equal') {
+                      const checked = this._selectedParticipantIds.includes(pid);
+                      return html`
+                        <label class="split-row">
+                          <div class="split-row-left">
+                            <input
+                              type="checkbox"
+                              class="split-checkbox"
+                              .checked=${checked}
+                              @change=${(e) => this.toggleParticipant(pid, e.target.checked)}
+                            />
+                            <span class="body-md truncate">${person.name}</span>
+                          </div>
+                          <span class="label-lg tabular-nums ${checked ? '' : 'text-muted'}">
+                            ${checked ? formatMoney(this.getEqualPreviewAmount(pid), this._currency) : '—'}
+                          </span>
+                        </label>
+                      `;
+                    }
+
+                    return html`
+                      <div class="split-row" style="cursor:default;">
+                        <span class="body-md truncate">${person.name}</span>
+                        <div class="exact-input-wrap">
+                          <span class="label-sm text-muted">${activeCurrency.prefix}</span>
+                          <input
+                            type="text"
+                            inputmode="decimal"
+                            class="exact-input"
+                            placeholder="0,00"
+                            .value=${this._exactAmounts[pid] ?? ''}
+                            @input=${(e) => this.updateExactAmount(pid, e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    `;
+                  })}
+                </div>
+              </section>
             </div>
-          </section>
+          </div>
         </main>
 
         <footer class="modal-footer">
-          <button type="button" class="ed-btn-primary full" @click=${this.submitForm}>
-            ${submitLabel}
-          </button>
+          <div class="footer-actions">
+            <button type="button" class="ed-btn-secondary desktop-cancel-btn" @click=${() => this.dismiss()}>
+              Cancelar
+            </button>
+            <button type="button" class="ed-btn-primary full" @click=${this.submitForm}>
+              ${submitLabel}
+            </button>
+          </div>
         </footer>
       </div>
     `;

@@ -153,6 +153,58 @@ class WelcomeView extends LitElement {
         font-size: 11px;
         color: var(--ed-on-surface-variant);
       }
+
+      /* ---- Desktop responsive (1D) ---- */
+      .welcome-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .welcome-groups-col {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .welcome-sidebar-col {
+        display: none;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+
+      .mobile-only {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      @media (min-width: 1024px) {
+        .welcome-layout {
+          display: grid;
+          grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
+          gap: 28px;
+          align-items: start;
+        }
+
+        .groups-stack {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+        }
+
+        .mobile-only {
+          display: none !important;
+        }
+
+        .welcome-sidebar-col {
+          display: flex;
+          position: sticky;
+          top: 0;
+        }
+      }
     `
   ];
 
@@ -255,7 +307,7 @@ class WelcomeView extends LitElement {
     const countLabel = count === 1 ? '1 grupo' : `${count} grupos`;
 
     return html`
-      <div class="page-shell">
+      <div class="page-shell desktop-wide">
         <header class="page-header">
           <div class="brand-lockup">
             <div class="brand-mark">${ICONS.brandLogo()}</div>
@@ -274,8 +326,8 @@ class WelcomeView extends LitElement {
           </button>
         </header>
 
-        <main class="page-main">
-          <section aria-labelledby="grupos-heading" style="display:flex; flex-direction:column; gap:14px;">
+        <main class="page-main welcome-layout">
+          <section class="welcome-groups-col" aria-labelledby="grupos-heading">
             <div class="section-heading">
               <h2 id="grupos-heading" class="headline-md">Grupos Recientes</h2>
               ${count > 0 ? html`<span class="label-sm text-muted">${countLabel}</span>` : ''}
@@ -289,7 +341,7 @@ class WelcomeView extends LitElement {
               `
               : html`
                 <div class="ed-card">
-                  <div class="ed-empty" style="padding: 20px 12px;">
+                  <div class="ed-empty" style="padding: 28px 16px;">
                     <div class="ed-empty-icon">${ICONS.globe()}</div>
                     <h3 class="title-md">Tu primera bitácora</h3>
                     <p>Creá un grupo para un viaje, un asado o los gastos de casa, o unite con un código.</p>
@@ -298,7 +350,7 @@ class WelcomeView extends LitElement {
               `}
           </section>
 
-          <section aria-label="Acciones de grupo" style="display:flex; flex-direction:column; gap:12px;">
+          <section class="mobile-only" aria-label="Acciones de grupo">
             <div class="quick-actions-grid">
               <button
                 type="button"
@@ -318,9 +370,14 @@ class WelcomeView extends LitElement {
               </button>
             </div>
 
-            ${this.activePanel === 'create' ? this.renderCreatePanel() : ''}
-            ${this.activePanel === 'join' ? this.renderJoinPanel() : ''}
+            ${this.activePanel === 'create' ? this.renderCreatePanel(true) : ''}
+            ${this.activePanel === 'join' ? this.renderJoinPanel(true) : ''}
           </section>
+
+          <aside class="welcome-sidebar-col" aria-label="Crear o unirse a un grupo">
+            ${this.renderCreatePanel(false)}
+            ${this.renderJoinPanel(false)}
+          </aside>
         </main>
       </div>
     `;
@@ -439,20 +496,24 @@ class WelcomeView extends LitElement {
     `;
   }
 
-  renderCreatePanel() {
+  renderCreatePanel(showClose = true) {
     return html`
       <div class="action-panel animate-in">
         <div class="action-panel-head">
           <h3 class="title-md">Nuevo grupo</h3>
-          <button type="button" class="ed-btn-icon sm" aria-label="Cerrar" @click=${() => { this.activePanel = null; }}>
-            ${ICONS.close()}
-          </button>
+          ${showClose
+            ? html`
+              <button type="button" class="ed-btn-icon sm" aria-label="Cerrar" @click=${() => { this.activePanel = null; }}>
+                ${ICONS.close()}
+              </button>
+            `
+            : ''}
         </div>
 
         <label class="field">
           <span class="label-md text-muted">Nombre del grupo</span>
           <input
-            id="input-crear-grupo"
+            id=${showClose ? 'input-crear-grupo' : 'input-crear-grupo-desktop'}
             class="ed-input"
             type="text"
             placeholder="Ej: Viaje a Brasil 2026"
@@ -491,20 +552,24 @@ class WelcomeView extends LitElement {
     `;
   }
 
-  renderJoinPanel() {
+  renderJoinPanel(showClose = true) {
     return html`
       <div class="action-panel animate-in">
         <div class="action-panel-head">
           <h3 class="title-md">Unirse con código</h3>
-          <button type="button" class="ed-btn-icon sm" aria-label="Cerrar" @click=${() => { this.activePanel = null; }}>
-            ${ICONS.close()}
-          </button>
+          ${showClose
+            ? html`
+              <button type="button" class="ed-btn-icon sm" aria-label="Cerrar" @click=${() => { this.activePanel = null; }}>
+                ${ICONS.close()}
+              </button>
+            `
+            : ''}
         </div>
 
         <label class="field">
           <span class="label-md text-muted">Código del grupo</span>
           <input
-            id="input-unirse-grupo"
+            id=${showClose ? 'input-unirse-grupo' : 'input-unirse-grupo-desktop'}
             class="ed-input mono-code"
             type="text"
             placeholder="Pegá el código UUID del grupo"
@@ -516,7 +581,7 @@ class WelcomeView extends LitElement {
 
         <button
           type="button"
-          class="ed-btn-primary full"
+          class="${showClose ? 'ed-btn-primary' : 'ed-btn-secondary'} full"
           ?disabled=${this.isSubmitting}
           @click=${() => this.joinGroup(null)}
         >

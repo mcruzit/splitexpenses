@@ -31,6 +31,33 @@ export const editorialStyles = css`
     }
   }
 
+  @media (min-width: 720px) {
+    .page-shell {
+      max-width: 640px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .page-shell.desktop-wide {
+      max-width: 1280px;
+      border-left: none;
+      border-right: none;
+    }
+
+    .page-shell.desktop-wide .page-header {
+      padding: 16px 32px;
+    }
+
+    .page-shell.desktop-wide .page-main {
+      padding: 28px 32px 48px;
+      gap: 24px;
+    }
+
+    .page-shell.desktop-wide .page-main.with-bottom-nav {
+      padding: 24px 32px 48px;
+    }
+  }
+
   .modal-shell {
     width: 100%;
     height: 100%;

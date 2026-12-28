@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gastos-divisor-cache-v2.2.0';
+const CACHE_NAME = 'gastos-divisor-cache-v2.3.0';
 const urlsToCache = [
     '/',
     'index.html',
@@ -52,26 +52,30 @@ self.addEventListener('fetch', event => {
 
     if (url.pathname.startsWith('/api/')) {
         if (request.method === 'GET') {
-            // Estrategia Stale-While-Revalidate para GETs
+            // Nunca cachear cotizaciones externas en vivo
+            if (url.pathname.startsWith('/api/exchange-rates')) {
+                event.respondWith(fetch(request));
+                return;
+            }
+            // Estrategia Network-First con fallback a caché para GETs de API
             event.respondWith(
                 caches.open(CACHE_NAME).then(cache => {
-                    return cache.match(request).then(cachedResponse => {
-                        const networkFetch = fetch(request).then(networkResponse => {
-                            if (networkResponse.ok) {
-                                cache.put(request, networkResponse.clone());
-                                networkResponse.clone().json().then(data => {
-                                    self.clients.matchAll().then(clients => {
-                                        clients.forEach(client => client.postMessage({ type: 'CACHE_UPDATED', url: request.url, data: data }));
-                                    });
-                                });
-                            }
-                            return networkResponse;
-                        }).catch(() => {});
-                        return cachedResponse || networkFetch;
+                    return fetch(request).then(networkResponse => {
+                        if (networkResponse.ok) {
+                            cache.put(request, networkResponse.clone());
+                        }
+                        return networkResponse;
+                    }).catch(() => {
+                        return cache.match(request).then(cachedResponse => {
+                            return cachedResponse || new Response(
+                                JSON.stringify({ error: 'Sin conexión y sin datos en caché.' }),
+                                { status: 503, headers: { 'Content-Type': 'application/json' } }
+                            );
+                        });
                     });
                 })
             );
-        } else { // POST, PUT, DELETE
+        } else { // POST, PUT, PATCH, DELETE
             // Estrategia Network-First, con fallback a encolar para Background Sync
             event.respondWith(
                 fetch(request.clone()).catch(async () => {
