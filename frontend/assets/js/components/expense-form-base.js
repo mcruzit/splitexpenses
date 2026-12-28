@@ -164,6 +164,94 @@ export class ExpenseFormBase extends LitElement {
         display: flex;
         justify-content: flex-end;
       }
+
+      /* ---- Cotización / Conversión ---- */
+      .rate-box {
+        background: var(--ed-surface-low);
+        border-radius: var(--ed-radius-lg);
+        padding: 12px 14px;
+        border: 1px solid color-mix(in srgb, var(--ed-outline-variant) 65%, transparent);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .rate-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .rate-title-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .rate-input-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+
+      .rate-input {
+        width: 112px;
+        padding: 7px 10px;
+        border-radius: var(--ed-radius-sm);
+        border: 1px solid var(--ed-outline-variant);
+        background: var(--ed-surface-lowest);
+        color: var(--ed-on-surface);
+        font-family: var(--ed-font-sans);
+        font-size: 14px;
+        font-weight: 700;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .rate-input:focus {
+        outline: none;
+        border-color: var(--ed-primary);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--ed-primary) 16%, transparent);
+      }
+
+      .rate-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+      }
+
+      .rate-refresh-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: var(--ed-radius-full);
+        background: var(--ed-surface-lowest);
+        color: var(--ed-primary);
+        border: 1px solid color-mix(in srgb, var(--ed-outline-variant) 75%, transparent);
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+
+      .rate-refresh-btn svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      @keyframes rateSpin {
+        to { transform: rotate(360deg); }
+      }
+
+      .spinning svg {
+        animation: rateSpin 0.9s linear infinite;
+      }
     `
   ];
 
@@ -181,6 +269,11 @@ export class ExpenseFormBase extends LitElement {
     _splitType: { state: true },
     _selectedParticipantIds: { state: true },
     _exactAmounts: { state: true },
+    _exchangeRateRaw: { state: true },
+    _rateSource: { state: true },
+    _rateSourceLabel: { state: true },
+    _isLoadingRate: { state: true },
+    _rateError: { state: true },
     _initialized: { state: true },
   };
 
@@ -198,6 +291,11 @@ export class ExpenseFormBase extends LitElement {
     this._splitType = 'equal';
     this._selectedParticipantIds = [];
     this._exactAmounts = {};
+    this._exchangeRateRaw = '';
+    this._rateSource = 'auto';
+    this._rateSourceLabel = '';
+    this._isLoadingRate = false;
+    this._rateError = '';
     this._initialized = false;
   }
 
@@ -241,6 +339,21 @@ export class ExpenseFormBase extends LitElement {
         this._selectedParticipantIds = [...allIds];
         this._exactAmounts = {};
       }
+
+      const defaultCurr = normalizeCurrency(this.defaultCurrency || 'ARS');
+      if (this._currency !== defaultCurr) {
+        if (Number(this.expense.exchange_rate) > 0) {
+          this._exchangeRateRaw = String(this.expense.exchange_rate).replace('.', ',');
+          this._rateSource = this.expense.rate_source === 'manual' ? 'manual' : 'auto';
+          this._rateSourceLabel = this._rateSource === 'manual' ? 'Manual' : 'Guardada';
+          this._rateError = '';
+        } else {
+          this._exchangeRateRaw = '';
+          this.fetchExchangeRate(this._currency);
+        }
+      } else {
+        this._resetRateState();
+      }
     } else {
       this._description = '';
       this._amountRaw = '';
@@ -251,6 +364,63 @@ export class ExpenseFormBase extends LitElement {
       this._splitType = 'equal';
       this._selectedParticipantIds = [...allIds];
       this._exactAmounts = {};
+      this._resetRateState();
+    }
+  }
+
+  _resetRateState() {
+    this._exchangeRateRaw = '';
+    this._rateSource = 'auto';
+    this._rateSourceLabel = '';
+    this._isLoadingRate = false;
+    this._rateError = '';
+  }
+
+  selectCurrency(code) {
+    const next = normalizeCurrency(code);
+    if (this._currency === next) return;
+    this._currency = next;
+    const defaultCurr = normalizeCurrency(this.defaultCurrency || 'ARS');
+    if (next === defaultCurr) {
+      this._resetRateState();
+    } else {
+      this._exchangeRateRaw = '';
+      this._rateError = '';
+      this.fetchExchangeRate(next);
+    }
+  }
+
+  async fetchExchangeRate(fromCurr = this._currency) {
+    const from = normalizeCurrency(fromCurr);
+    const to = normalizeCurrency(this.defaultCurrency || 'ARS');
+    if (from === to) {
+      this._resetRateState();
+      return;
+    }
+
+    this._isLoadingRate = true;
+    this._rateError = '';
+    try {
+      const response = await fetch(`/api/exchange-rates?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+      const data = await response.json().catch(() => null);
+      if (this._currency !== from) return;
+      if (!response.ok || !(Number(data?.rate) > 0)) {
+        throw new Error(data?.error || 'Sin cotización disponible.');
+      }
+      this._exchangeRateRaw = String(data.rate).replace('.', ',');
+      this._rateSource = 'auto';
+      this._rateSourceLabel = data.stale ? `${data.sourceLabel} (caché)` : (data.sourceLabel || 'Automática');
+    } catch {
+      if (this._currency !== from) return;
+      this._rateError = 'Sin cotización automática. Podés ingresarla manualmente.';
+      if (!this._exchangeRateRaw) {
+        this._rateSource = 'manual';
+        this._rateSourceLabel = 'Manual';
+      }
+    } finally {
+      if (this._currency === from) {
+        this._isLoadingRate = false;
+      }
     }
   }
 
@@ -353,7 +523,7 @@ export class ExpenseFormBase extends LitElement {
                   <button
                     type="button"
                     class="ed-chip sm ${this._currency === curr.code ? 'active' : ''}"
-                    @click=${() => { this._currency = curr.code; }}
+                    @click=${() => this.selectCurrency(curr.code)}
                   >
                     ${curr.shortLabel}
                   </button>
@@ -373,6 +543,10 @@ export class ExpenseFormBase extends LitElement {
               />
             </div>
           </section>
+
+          ${this._currency !== normalizeCurrency(this.defaultCurrency || 'ARS')
+            ? this.renderExchangeRateBox(parsedTotal)
+            : ''}
 
           <label class="field">
             <span class="label-md text-muted">Descripción</span>
@@ -401,6 +575,10 @@ export class ExpenseFormBase extends LitElement {
               `)}
             </div>
           </section>
+
+          ${this._currency !== normalizeCurrency(this.defaultCurrency || 'ARS')
+            ? this.renderExchangeRateBox(parsedTotal)
+            : ''}
 
           <label class="field">
             <span class="label-md text-muted">Fecha</span>
@@ -638,6 +816,26 @@ export class ExpenseFormBase extends LitElement {
       }
     }
 
+    const defaultCurr = normalizeCurrency(this.defaultCurrency || 'ARS');
+    let exchange_rate = 1;
+    let rate_source = null;
+
+    if (currency !== defaultCurr) {
+      const rawRate = String(this._exchangeRateRaw || '').trim();
+      if (rawRate !== '') {
+        const parsedRate = parseDecimalInput(rawRate);
+        if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+          this.showAlert('La tasa de cambio ingresada no es válida.');
+          return;
+        }
+        exchange_rate = Math.round(parsedRate * 1e6) / 1e6;
+        rate_source = this._rateSource === 'manual' ? 'manual' : 'auto';
+      } else {
+        exchange_rate = null;
+        rate_source = null;
+      }
+    }
+
     const payload = {
       description,
       amount,
@@ -646,7 +844,9 @@ export class ExpenseFormBase extends LitElement {
       category,
       date,
       split_type: this._splitType,
-      splits
+      splits,
+      exchange_rate,
+      rate_source
     };
 
     if (this.isEditMode && this.expense) {
@@ -654,6 +854,63 @@ export class ExpenseFormBase extends LitElement {
     }
 
     this.dismiss(payload, 'confirm');
+  }
+
+  renderExchangeRateBox(parsedTotal) {
+    const defaultCurr = normalizeCurrency(this.defaultCurrency || 'ARS');
+    const parsedRate = parseDecimalInput(this._exchangeRateRaw);
+    const hasValidRate = Number.isFinite(parsedRate) && parsedRate > 0;
+    const equivalent = hasValidRate && parsedTotal > 0 ? roundMoney(parsedTotal * parsedRate) : null;
+
+    return html`
+      <section class="rate-box" aria-label="Cotización y conversión">
+        <div class="rate-header">
+          <div class="rate-title-group">
+            <span class="label-sm text-muted">Conversión a ${defaultCurr}</span>
+            ${this._isLoadingRate
+              ? html`<span class="ed-badge neutral">Consultando...</span>`
+              : this._rateSourceLabel
+                ? html`<span class="ed-badge ${this._rateSource === 'manual' ? 'warning' : 'success'}">${this._rateSourceLabel}</span>`
+                : ''}
+          </div>
+          <button
+            type="button"
+            class="rate-refresh-btn ${this._isLoadingRate ? 'spinning' : ''}"
+            ?disabled=${this._isLoadingRate}
+            @click=${() => this.fetchExchangeRate(this._currency)}
+          >
+            ${ICONS.refresh()}
+            <span>Actualizar</span>
+          </button>
+        </div>
+
+        <div class="rate-input-row">
+          <span class="text-muted">1 ${this._currency} =</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            class="rate-input"
+            placeholder="0,00"
+            .value=${this._exchangeRateRaw}
+            @input=${(e) => {
+              this._exchangeRateRaw = e.target.value;
+              this._rateSource = 'manual';
+              this._rateSourceLabel = 'Manual';
+              this._rateError = '';
+            }}
+          />
+          <span class="text-muted">${defaultCurr}</span>
+        </div>
+
+        <div class="rate-footer">
+          ${this._rateError
+            ? html`<span class="text-error">${this._rateError}</span>`
+            : equivalent !== null
+              ? html`<span class="text-muted">Equivalente estimado</span><span class="label-md text-primary tabular-nums">≈ ${formatMoney(equivalent, defaultCurr)}</span>`
+              : html`<span class="text-muted">Podés ajustar la tasa si pagaste otra cotización.</span>`}
+        </div>
+      </section>
+    `;
   }
 
   dismiss(data = null, role = null) {

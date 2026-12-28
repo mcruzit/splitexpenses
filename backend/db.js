@@ -21,6 +21,7 @@ const initializeDb = async () => {
         uuid VARCHAR(36) NOT NULL UNIQUE,
         name VARCHAR(255) NOT NULL,
         default_currency VARCHAR(5) NOT NULL DEFAULT 'ARS',
+        settlement_mode VARCHAR(16) NOT NULL DEFAULT 'per_currency',
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
@@ -46,6 +47,8 @@ const initializeDb = async () => {
         currency VARCHAR(5) NOT NULL DEFAULT 'ARS' CHECK (currency IN ('ARS', 'BRL', 'USD', 'EUR')),
         category VARCHAR(32) NOT NULL DEFAULT 'otros',
         split_type VARCHAR(16) NOT NULL DEFAULT 'equal',
+        exchange_rate NUMERIC(14, 6),
+        rate_source VARCHAR(24),
         date DATE NOT NULL,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
@@ -91,6 +94,15 @@ const initializeDb = async () => {
       ALTER TABLE groups
         ADD COLUMN IF NOT EXISTS default_currency VARCHAR(5) NOT NULL DEFAULT 'ARS';
     `);
+    await client.query(`
+      ALTER TABLE groups
+        ADD COLUMN IF NOT EXISTS settlement_mode VARCHAR(16) NOT NULL DEFAULT 'per_currency';
+    `);
+    await client.query(`ALTER TABLE groups DROP CONSTRAINT IF EXISTS groups_settlement_mode_check;`);
+    await client.query(`
+      ALTER TABLE groups
+        ADD CONSTRAINT groups_settlement_mode_check CHECK (settlement_mode IN ('per_currency', 'consolidated'));
+    `);
 
     await client.query(`ALTER TABLE expenses DROP CONSTRAINT IF EXISTS expenses_currency_check;`);
     await client.query(`ALTER TABLE expenses ALTER COLUMN currency TYPE VARCHAR(5);`);
@@ -108,6 +120,14 @@ const initializeDb = async () => {
     await client.query(`
       ALTER TABLE expenses
         ADD COLUMN IF NOT EXISTS split_type VARCHAR(16) NOT NULL DEFAULT 'equal';
+    `);
+    await client.query(`
+      ALTER TABLE expenses
+        ADD COLUMN IF NOT EXISTS exchange_rate NUMERIC(14, 6);
+    `);
+    await client.query(`
+      ALTER TABLE expenses
+        ADD COLUMN IF NOT EXISTS rate_source VARCHAR(24);
     `);
 
     await client.query(`ALTER TABLE debts ALTER COLUMN currency TYPE VARCHAR(5);`);

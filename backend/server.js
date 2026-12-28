@@ -6,7 +6,8 @@ const cors = require('cors');
 const db = require('./db');
 const { addExpenseToGroup, updateExpense, deleteExpense } = require('./controllers/expenseController');
 const { createGroup, getGroup, getGroupSummaries, updateGroup, deleteGroup } = require('./controllers/groupController');
-const { toggleDebtPaidStatus } = require('./controllers/debtController');
+const { toggleDebtPaidStatus, VALID_CURRENCIES, normalizeCurrency } = require('./controllers/debtController');
+const { getExchangeRate } = require('./services/exchangeRateService');
 const { addPersonToGroup, deletePerson, updatePerson } = require('./controllers/personController');
 const { subscribePushNotification } = require('./controllers/pushController');
 const { initialize, webSocket } = require('./services/notificationService');
@@ -41,6 +42,21 @@ app.get('/api/vapid-public-key', (req, res) => {
 });
 
 app.post('/api/push/subscribe', subscribePushNotification);
+
+app.get('/api/exchange-rates', async (req, res) => {
+    const from = normalizeCurrency(req.query.from);
+    const to = normalizeCurrency(req.query.to);
+    if (!VALID_CURRENCIES.includes(from) || !VALID_CURRENCIES.includes(to)) {
+        return res.status(400).json({ error: 'Moneda no soportada.' });
+    }
+    try {
+        const rateInfo = await getExchangeRate(from, to);
+        res.json(rateInfo);
+    } catch (error) {
+        console.error('Error fetching exchange rate:', error.message);
+        res.status(503).json({ error: error.message || 'No se pudo obtener la cotización actual.' });
+    }
+});
 
 app.post('/api/groups', createGroup);
 app.post('/api/groups/summaries', getGroupSummaries);

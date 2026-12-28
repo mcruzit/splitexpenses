@@ -357,9 +357,14 @@ class WelcomeView extends LitElement {
 
     const iconTones = ['tone-primary', 'tone-secondary', 'tone-neutral'];
     const iconTone = iconTones[idx % iconTones.length];
-    const totalLabel = hasExpenses
-      ? totalEntries.map(([curr, amt]) => formatMoney(amt, curr)).join(' / ')
-      : 'Sin gastos aún';
+    const showConsolidated = summary?.settlement_mode === 'consolidated'
+      && totalEntries.length > 1
+      && Number(summary.consolidated_total) > 0;
+    const totalLabel = showConsolidated
+      ? `≈ ${formatMoney(summary.consolidated_total, summary.default_currency)}`
+      : (hasExpenses
+          ? totalEntries.map(([curr, amt]) => formatMoney(amt, curr)).join(' / ')
+          : 'Sin gastos aún');
 
     const metaParts = [];
     if (peopleCount !== null) {

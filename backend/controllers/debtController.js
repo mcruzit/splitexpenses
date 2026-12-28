@@ -1,5 +1,6 @@
 const db = require('../db');
 const { broadcastToGroup } = require('../services/notificationService');
+const { getExchangeRate, convertWithSplits } = require('../services/exchangeRateService');
 
 const VALID_CURRENCIES = ['ARS', 'BRL', 'USD', 'EUR'];
 
@@ -16,7 +17,26 @@ function roundMoney(value) {
     return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function computeBalancesAndDebts(people, expenses) {
+function computeConsolidatedTotal(expenses, defaultCurrency) {
+    if (!Array.isArray(expenses) || expenses.length === 0) return 0;
+    const target = normalizeCurrency(defaultCurrency || 'ARS');
+    let sum = 0;
+
+    for (const expense of expenses) {
+        const curr = normalizeCurrency(expense.currency);
+        if (curr === target) {
+            sum += Number(expense.amount) || 0;
+        } else if (Number(expense.exchange_rate) > 0) {
+            sum += Number(expense.amount || 0) * Number(expense.exchange_rate);
+        } else {
+            return null;
+        }
+    }
+
+    return roundMoney(sum);
+}
+
+function computeBalancesAndDebts(people, expenses, options = {}) {
     const balancesByCurrency = {};
     const allDebts = [];
 
@@ -24,7 +44,26 @@ function computeBalancesAndDebts(people, expenses) {
         return { balancesByCurrency, debts: allDebts };
     }
 
-    const expensesByCurrency = expenses.reduce((acc, expense) => {
+    const settlementMode = options.settlementMode === 'consolidated' ? 'consolidated' : 'per_currency';
+    const defaultCurrency = normalizeCurrency(options.defaultCurrency || 'ARS');
+
+    const normalizedExpenses = settlementMode === 'consolidated'
+        ? expenses.map(expense => {
+            const curr = normalizeCurrency(expense.currency);
+            const rate = curr === defaultCurrency
+                ? 1
+                : (Number(expense.exchange_rate) > 0 ? Number(expense.exchange_rate) : 1);
+            const { convertedAmount, convertedSplits } = convertWithSplits(expense.amount, expense.splits || [], rate);
+            return {
+                ...expense,
+                currency: defaultCurrency,
+                amount: convertedAmount,
+                splits: convertedSplits
+            };
+        })
+        : expenses;
+
+    const expensesByCurrency = normalizedExpenses.reduce((acc, expense) => {
         const currency = normalizeCurrency(expense.currency);
         if (!acc[currency]) acc[currency] = [];
         acc[currency].push(expense);
@@ -52,7 +91,6 @@ function computeBalancesAndDebts(people, expenses) {
                     }
                 }
             } else {
-                // Compatibilidad con gastos previos sin filas en expense_splits
                 const share = amount / people.length;
                 for (const person of people) {
                     const personId = Number(person.id);
@@ -110,11 +148,59 @@ function computeBalancesAndDebts(people, expenses) {
     return { balancesByCurrency, debts: allDebts };
 }
 
+async function resolveMissingRatesForGroup(groupId, defaultCurrency) {
+    const target = normalizeCurrency(defaultCurrency);
+    const missingResult = await db.query(
+        'SELECT DISTINCT currency FROM expenses WHERE group_id = $1 AND currency <> $2 AND (exchange_rate IS NULL OR exchange_rate <= 0)',
+        [groupId, target]
+    );
+    const resolved = new Map();
+    for (const row of missingResult.rows) {
+        const curr = normalizeCurrency(row.currency);
+        if (curr === target) {
+            resolved.set(row.currency, 1);
+            continue;
+        }
+        try {
+            const rateData = await getExchangeRate(curr, target);
+            resolved.set(row.currency, rateData.rate);
+        } catch (err) {
+            const error = new Error(`No se pudo obtener la cotización automática de ${curr} a ${target}. Editá la tasa manualmente en esos gastos.`);
+            error.status = 503;
+            throw error;
+        }
+    }
+    return resolved;
+}
+
 const recalculateAndSaveDebts = async (groupId) => {
+    const groupInfoRes = await db.query(
+        'SELECT default_currency, settlement_mode FROM groups WHERE id = $1',
+        [groupId]
+    );
+    if (groupInfoRes.rows.length === 0) return;
+
+    const defaultCurrency = normalizeCurrency(groupInfoRes.rows[0].default_currency || 'ARS');
+    const settlementMode = groupInfoRes.rows[0].settlement_mode === 'consolidated' ? 'consolidated' : 'per_currency';
+
+    let missingRates = new Map();
+    if (settlementMode === 'consolidated') {
+        missingRates = await resolveMissingRatesForGroup(groupId, defaultCurrency);
+    }
+
     const client = await db.pool.connect();
 
     try {
         await client.query('BEGIN');
+
+        for (const [curr, rate] of missingRates.entries()) {
+            await client.query(
+                `UPDATE expenses
+                 SET exchange_rate = $1, rate_source = COALESCE(rate_source, 'auto')
+                 WHERE group_id = $2 AND currency = $3 AND (exchange_rate IS NULL OR exchange_rate <= 0)`,
+                [rate, groupId, curr]
+            );
+        }
 
         // 1. Conservar claves de deudas previamente marcadas como pagadas
         const paidResult = await client.query(
@@ -132,7 +218,10 @@ const recalculateAndSaveDebts = async (groupId) => {
 
         // 3. Obtener personas, gastos y divisiones personalizadas
         const peopleResult = await client.query('SELECT id, name FROM persons WHERE group_id = $1 ORDER BY id', [groupId]);
-        const expensesResult = await client.query('SELECT id, person_id, amount, currency FROM expenses WHERE group_id = $1', [groupId]);
+        const expensesResult = await client.query(
+            'SELECT id, person_id, amount, currency, exchange_rate FROM expenses WHERE group_id = $1',
+            [groupId]
+        );
         const splitsResult = await client.query(
             `SELECT es.expense_id, es.person_id, es.amount
              FROM expense_splits es
@@ -155,10 +244,14 @@ const recalculateAndSaveDebts = async (groupId) => {
         const expensesWithSplits = expensesResult.rows.map(exp => ({
             ...exp,
             amount: parseFloat(exp.amount),
+            exchange_rate: exp.exchange_rate !== null ? parseFloat(exp.exchange_rate) : null,
             splits: splitsByExpense.get(exp.id) || []
         }));
 
-        const { debts: allDebts } = computeBalancesAndDebts(peopleResult.rows, expensesWithSplits);
+        const { debts: allDebts } = computeBalancesAndDebts(peopleResult.rows, expensesWithSplits, {
+            settlementMode,
+            defaultCurrency
+        });
 
         // 4. Insertar nuevas deudas preservando estado pagado cuando coincida exactamente
         for (const debt of allDebts) {
@@ -207,7 +300,9 @@ const toggleDebtPaidStatus = async (req, res) => {
 module.exports = {
     VALID_CURRENCIES,
     normalizeCurrency,
+    computeConsolidatedTotal,
     computeBalancesAndDebts,
+    resolveMissingRatesForGroup,
     recalculateAndSaveDebts,
     toggleDebtPaidStatus,
 };

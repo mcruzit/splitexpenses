@@ -1,6 +1,7 @@
 const db = require('../db');
 const { broadcastToGroup, sendPushNotificationToGroup } = require('../services/notificationService');
 const { recalculateAndSaveDebts, normalizeCurrency, VALID_CURRENCIES } = require('./debtController');
+const { getExchangeRate, roundRate } = require('../services/exchangeRateService');
 
 const VALID_CATEGORIES = ['comida', 'transporte', 'alojamiento', 'compras', 'salidas', 'otros'];
 
@@ -127,9 +128,40 @@ exports.normalizeCategory = normalizeCategory;
 exports.normalizeDate = normalizeDate;
 exports.buildValidatedSplits = buildValidatedSplits;
 
+async function resolveExpenseExchangeRate({ currency, defaultCurrency, settlementMode, exchangeRate, rateSource }) {
+    if (currency === defaultCurrency) {
+        return { exchange_rate: 1, rate_source: null };
+    }
+
+    if (exchangeRate !== undefined && exchangeRate !== null && exchangeRate !== '') {
+        const parsed = Number(exchangeRate);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+            const err = new Error('La tasa de cambio debe ser un número mayor a cero.');
+            err.status = 400;
+            throw err;
+        }
+        return {
+            exchange_rate: roundRate(parsed),
+            rate_source: rateSource === 'manual' ? 'manual' : 'auto'
+        };
+    }
+
+    try {
+        const data = await getExchangeRate(currency, defaultCurrency);
+        return { exchange_rate: data.rate, rate_source: 'auto' };
+    } catch (err) {
+        if (settlementMode === 'consolidated') {
+            const error = new Error(`No se pudo obtener la cotización automática de ${currency} a ${defaultCurrency}. Ingresala manualmente.`);
+            error.status = 400;
+            throw error;
+        }
+        return { exchange_rate: null, rate_source: null };
+    }
+}
+
 exports.addExpenseToGroup = async (req, res) => {
     const { groupUuid } = req.params;
-    const { description, amount, currency, person_id, date, category, split_type, splits } = req.body;
+    const { description, amount, currency, person_id, date, category, split_type, splits, exchange_rate, rate_source } = req.body;
     const cleanDescription = typeof description === 'string' ? description.trim() : '';
 
     if (!cleanDescription || !(Number(amount) > 0) || !person_id) {
@@ -138,11 +170,12 @@ exports.addExpenseToGroup = async (req, res) => {
 
     const client = await db.pool.connect();
     try {
-        const groupResult = await client.query('SELECT id, default_currency FROM groups WHERE uuid = $1', [groupUuid]);
+        const groupResult = await client.query('SELECT id, default_currency, settlement_mode FROM groups WHERE uuid = $1', [groupUuid]);
         if (groupResult.rows.length === 0) {
             return res.status(404).json({ error: 'Grupo no encontrado.' });
         }
-        const { id: groupId, default_currency: defaultCurrency } = groupResult.rows[0];
+        const { id: groupId, default_currency: rawDefaultCurrency, settlement_mode: settlementMode } = groupResult.rows[0];
+        const defaultCurrency = normalizeCurrency(rawDefaultCurrency || 'ARS');
 
         const peopleResult = await client.query('SELECT id, name FROM persons WHERE group_id = $1 ORDER BY id', [groupId]);
         const groupPersonIds = peopleResult.rows.map(p => p.id);
@@ -151,7 +184,7 @@ exports.addExpenseToGroup = async (req, res) => {
             return res.status(400).json({ error: 'La persona que pagó no pertenece al grupo.' });
         }
 
-        const safeCurrency = normalizeCurrency(currency || defaultCurrency || 'ARS');
+        const safeCurrency = normalizeCurrency(currency || defaultCurrency);
         const safeCategory = normalizeCategory(category);
         const safeDate = normalizeDate(date);
         const { splitType, normalizedSplits } = buildValidatedSplits({
@@ -160,13 +193,20 @@ exports.addExpenseToGroup = async (req, res) => {
             splits,
             groupPersonIds
         });
+        const rateInfo = await resolveExpenseExchangeRate({
+            currency: safeCurrency,
+            defaultCurrency,
+            settlementMode,
+            exchangeRate: exchange_rate,
+            rateSource: rate_source
+        });
 
         await client.query('BEGIN');
         const expenseResult = await client.query(
-            `INSERT INTO expenses (group_id, person_id, description, amount, currency, category, split_type, date)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING id, group_id, person_id, description, amount, currency, category, split_type, TO_CHAR(date, 'YYYY-MM-DD') AS date`,
-            [groupId, payer.id, cleanDescription, Math.round(Number(amount) * 100) / 100, safeCurrency, safeCategory, splitType, safeDate]
+            `INSERT INTO expenses (group_id, person_id, description, amount, currency, category, split_type, exchange_rate, rate_source, date)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, group_id, person_id, description, amount, currency, category, split_type, exchange_rate, rate_source, TO_CHAR(date, 'YYYY-MM-DD') AS date`,
+            [groupId, payer.id, cleanDescription, Math.round(Number(amount) * 100) / 100, safeCurrency, safeCategory, splitType, rateInfo.exchange_rate, rateInfo.rate_source, safeDate]
         );
         const newExpense = expenseResult.rows[0];
 
@@ -192,13 +232,14 @@ exports.addExpenseToGroup = async (req, res) => {
         res.status(201).json({
             ...newExpense,
             amount: parseFloat(newExpense.amount),
+            exchange_rate: newExpense.exchange_rate !== null ? parseFloat(newExpense.exchange_rate) : null,
             pagador: payer.name,
             splits: normalizedSplits
         });
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
-        if (error.status === 400) {
-            return res.status(400).json({ error: error.message });
+        if (error.status === 400 || error.status === 503) {
+            return res.status(error.status).json({ error: error.message });
         }
         console.error(error);
         res.status(500).json({ error: 'Error del servidor al añadir el gasto.' });
@@ -209,7 +250,7 @@ exports.addExpenseToGroup = async (req, res) => {
 
 exports.updateExpense = async (req, res) => {
     const { groupUuid, expenseId } = req.params;
-    const { description, amount, currency, person_id, date, category, split_type, splits } = req.body;
+    const { description, amount, currency, person_id, date, category, split_type, splits, exchange_rate, rate_source } = req.body;
     const cleanDescription = typeof description === 'string' ? description.trim() : '';
 
     if (!cleanDescription || !(Number(amount) > 0) || !person_id) {
@@ -218,14 +259,15 @@ exports.updateExpense = async (req, res) => {
 
     const client = await db.pool.connect();
     try {
-        const groupResult = await client.query('SELECT id, name, default_currency FROM groups WHERE uuid = $1', [groupUuid]);
+        const groupResult = await client.query('SELECT id, name, default_currency, settlement_mode FROM groups WHERE uuid = $1', [groupUuid]);
         if (groupResult.rows.length === 0) {
             return res.status(404).json({ error: 'Grupo no encontrado.' });
         }
-        const { id: groupId, name: groupName, default_currency: defaultCurrency } = groupResult.rows[0];
+        const { id: groupId, name: groupName, default_currency: rawDefaultCurrency, settlement_mode: settlementMode } = groupResult.rows[0];
+        const defaultCurrency = normalizeCurrency(rawDefaultCurrency || 'ARS');
 
         const existingResult = await client.query(
-            `SELECT id, TO_CHAR(date, 'YYYY-MM-DD') AS date, category, currency FROM expenses WHERE id = $1 AND group_id = $2`,
+            `SELECT id, TO_CHAR(date, 'YYYY-MM-DD') AS date, category, currency, exchange_rate, rate_source FROM expenses WHERE id = $1 AND group_id = $2`,
             [expenseId, groupId]
         );
         if (existingResult.rows.length === 0) {
@@ -240,7 +282,7 @@ exports.updateExpense = async (req, res) => {
             return res.status(400).json({ error: 'La persona que pagó no pertenece al grupo.' });
         }
 
-        const safeCurrency = normalizeCurrency(currency || existing.currency || defaultCurrency || 'ARS');
+        const safeCurrency = normalizeCurrency(currency || existing.currency || defaultCurrency);
         const safeCategory = category ? normalizeCategory(category) : normalizeCategory(existing.category);
         const safeDate = date ? normalizeDate(date) : existing.date;
         const { splitType, normalizedSplits } = buildValidatedSplits({
@@ -250,13 +292,26 @@ exports.updateExpense = async (req, res) => {
             groupPersonIds
         });
 
+        const sameCurrencyAsBefore = safeCurrency === normalizeCurrency(existing.currency);
+        const rateInfo = await resolveExpenseExchangeRate({
+            currency: safeCurrency,
+            defaultCurrency,
+            settlementMode,
+            exchangeRate: (exchange_rate !== undefined && exchange_rate !== null && exchange_rate !== '')
+                ? exchange_rate
+                : (sameCurrencyAsBefore ? existing.exchange_rate : undefined),
+            rateSource: (exchange_rate !== undefined && exchange_rate !== null && exchange_rate !== '')
+                ? rate_source
+                : (sameCurrencyAsBefore ? existing.rate_source : undefined)
+        });
+
         await client.query('BEGIN');
         const result = await client.query(
             `UPDATE expenses
-             SET description = $1, amount = $2, currency = $3, person_id = $4, category = $5, split_type = $6, date = $7
-             WHERE id = $8 AND group_id = $9
-             RETURNING id, group_id, person_id, description, amount, currency, category, split_type, TO_CHAR(date, 'YYYY-MM-DD') AS date`,
-            [cleanDescription, Math.round(Number(amount) * 100) / 100, safeCurrency, payer.id, safeCategory, splitType, safeDate, expenseId, groupId]
+             SET description = $1, amount = $2, currency = $3, person_id = $4, category = $5, split_type = $6, exchange_rate = $7, rate_source = $8, date = $9
+             WHERE id = $10 AND group_id = $11
+             RETURNING id, group_id, person_id, description, amount, currency, category, split_type, exchange_rate, rate_source, TO_CHAR(date, 'YYYY-MM-DD') AS date`,
+            [cleanDescription, Math.round(Number(amount) * 100) / 100, safeCurrency, payer.id, safeCategory, splitType, rateInfo.exchange_rate, rateInfo.rate_source, safeDate, expenseId, groupId]
         );
         const updatedExpense = result.rows[0];
 
@@ -283,13 +338,14 @@ exports.updateExpense = async (req, res) => {
         res.json({
             ...updatedExpense,
             amount: parseFloat(updatedExpense.amount),
+            exchange_rate: updatedExpense.exchange_rate !== null ? parseFloat(updatedExpense.exchange_rate) : null,
             pagador: payer.name,
             splits: normalizedSplits
         });
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
-        if (error.status === 400) {
-            return res.status(400).json({ error: error.message });
+        if (error.status === 400 || error.status === 503) {
+            return res.status(error.status).json({ error: error.message });
         }
         console.error('ERROR:', error);
         res.status(500).json({ error: 'Error del servidor al actualizar el gasto.' });

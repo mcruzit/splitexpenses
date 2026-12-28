@@ -3,7 +3,7 @@ import { setGroup, getPushSubscriptionEndpoint } from '../state.js';
 import { updateGroupInCache } from '../cache.js';
 import { editorialStyles } from '../styles/editorial-styles.js';
 import { CATEGORIES, CURRENCY_LIST, ICONS, getCategory } from '../constants.js';
-import { formatMoney, formatDateGroupLabel, getInitials, normalizeCurrency, roundMoney } from '../utils.js';
+import { formatMoney, formatDateGroupLabel, formatRate, getInitials, normalizeCurrency, roundMoney, CURRENCY_NAMES } from '../utils.js';
 
 const RECENT_GROUPS_KEY = 'gastos_grupos_recientes';
 
@@ -204,6 +204,50 @@ class GroupView extends LitElement {
         gap: 10px;
       }
 
+      .currency-group-block {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .currency-group-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: 4px 4px 2px;
+        border-bottom: 1px solid color-mix(in srgb, var(--ed-outline-variant) 45%, transparent);
+      }
+
+      .mode-note {
+        margin: 0;
+        padding: 8px 10px;
+        border-radius: var(--ed-radius-md);
+        background: var(--ed-surface-low);
+        color: var(--ed-on-surface-variant);
+        font-size: 12px;
+        line-height: 16px;
+      }
+
+      .unified-total-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 6px;
+        padding: 4px 10px;
+        border-radius: var(--ed-radius-full);
+        background: var(--ed-surface-low);
+        color: var(--ed-on-surface-variant);
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .expense-converted {
+        font-size: 11.5px;
+        color: var(--ed-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
       .strike {
         text-decoration: line-through;
         color: var(--ed-on-surface-variant);
@@ -291,13 +335,16 @@ class GroupView extends LitElement {
     activeTab: { state: true },
     filteredExpenses: { state: true },
     expenseFilter: { state: true },
+    currencyFilter: { state: true },
     totalsByCurrency: { state: true },
     activeSummaryCurrency: { state: true },
     activeBalanceCurrency: { state: true },
     isRefreshing: { state: true },
+    isUpdatingSettlementMode: { state: true },
     showEditGroupSheet: { state: true },
     editGroupNameDraft: { state: true },
     editGroupCurrencyDraft: { state: true },
+    editGroupModeDraft: { state: true },
   };
 
   constructor() {
@@ -308,13 +355,16 @@ class GroupView extends LitElement {
     this.activeTab = 'expenses';
     this.filteredExpenses = [];
     this.expenseFilter = 'all';
+    this.currencyFilter = 'all';
     this.totalsByCurrency = {};
     this.activeSummaryCurrency = null;
     this.activeBalanceCurrency = null;
     this.isRefreshing = false;
+    this.isUpdatingSettlementMode = false;
     this.showEditGroupSheet = false;
     this.editGroupNameDraft = '';
     this.editGroupCurrencyDraft = 'ARS';
+    this.editGroupModeDraft = 'per_currency';
   }
 
   connectedCallback() {
@@ -399,11 +449,11 @@ class GroupView extends LitElement {
   filterAndCalculateExpenses() {
     const expenses = this.group?.expenses || [];
 
-    if (this.expenseFilter === 'all') {
-      this.filteredExpenses = expenses;
-    } else {
-      this.filteredExpenses = expenses.filter(expense => Number(expense.person_id) === Number(this.expenseFilter));
-    }
+    this.filteredExpenses = expenses.filter(expense => {
+      const matchesPerson = this.expenseFilter === 'all' || Number(expense.person_id) === Number(this.expenseFilter);
+      const matchesCurrency = this.currencyFilter === 'all' || normalizeCurrency(expense.currency) === this.currencyFilter;
+      return matchesPerson && matchesCurrency;
+    });
 
     const totals = {};
     for (const expense of this.filteredExpenses) {
@@ -414,7 +464,11 @@ class GroupView extends LitElement {
 
     const currencies = Object.keys(totals);
     const defaultCurr = normalizeCurrency(this.group?.default_currency || 'ARS');
-    if (!this.activeSummaryCurrency || !totals[this.activeSummaryCurrency]) {
+    const canConsolidateFiltered = this.getConsolidatedFilteredTotal(defaultCurr) !== null;
+
+    if (this.activeSummaryCurrency === 'ALL_CONSOLIDATED' && currencies.length > 1 && canConsolidateFiltered) {
+      // Mantener vista consolidada de categorías
+    } else if (!this.activeSummaryCurrency || !totals[this.activeSummaryCurrency]) {
       this.activeSummaryCurrency = totals[defaultCurr] ? defaultCurr : (currencies[0] || defaultCurr);
     }
 
@@ -424,6 +478,30 @@ class GroupView extends LitElement {
         ? defaultCurr
         : (balanceCurrencies[0] || defaultCurr);
     }
+  }
+
+  getGroupUsedCurrencies() {
+    const set = new Set();
+    for (const exp of this.group?.expenses || []) {
+      set.add(normalizeCurrency(exp.currency));
+    }
+    return Array.from(set);
+  }
+
+  getConsolidatedFilteredTotal(defaultCurr) {
+    if (!this.filteredExpenses || this.filteredExpenses.length === 0) return 0;
+    let sum = 0;
+    for (const exp of this.filteredExpenses) {
+      const curr = normalizeCurrency(exp.currency);
+      if (curr === defaultCurr) {
+        sum += Number(exp.amount || 0);
+      } else if (Number(exp.exchange_rate) > 0) {
+        sum += Number(exp.amount || 0) * Number(exp.exchange_rate);
+      } else {
+        return null;
+      }
+    }
+    return roundMoney(sum);
   }
 
   getComputedBalancesByCurrency() {
@@ -470,16 +548,27 @@ class GroupView extends LitElement {
     return result;
   }
 
-  getCategoryBreakdown(currency) {
-    const items = this.filteredExpenses.filter(e => normalizeCurrency(e.currency) === currency);
-    const total = items.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-    if (!(total > 0)) return [];
+  getCategoryBreakdown(currencyOrAll) {
+    const defaultCurr = normalizeCurrency(this.group?.default_currency || 'ARS');
+    const isConsolidated = currencyOrAll === 'ALL_CONSOLIDATED';
+    const items = isConsolidated
+      ? this.filteredExpenses
+      : this.filteredExpenses.filter(e => normalizeCurrency(e.currency) === currencyOrAll);
 
+    let total = 0;
     const byCat = {};
     for (const exp of items) {
+      const curr = normalizeCurrency(exp.currency);
+      const val = isConsolidated
+        ? (curr === defaultCurr ? Number(exp.amount || 0) : Number(exp.amount || 0) * Number(exp.exchange_rate || 0))
+        : Number(exp.amount || 0);
+      if (!(val > 0)) continue;
+      total += val;
       const catId = getCategory(exp.category).id;
-      byCat[catId] = (byCat[catId] || 0) + Number(exp.amount || 0);
+      byCat[catId] = (byCat[catId] || 0) + val;
     }
+
+    if (!(total > 0)) return [];
 
     return CATEGORIES
       .filter(cat => byCat[cat.id] > 0)
@@ -641,13 +730,16 @@ class GroupView extends LitElement {
   renderExpensesTab() {
     const people = this.group.people || [];
     const expenses = this.group.expenses || [];
+    const groupCurrencies = this.getGroupUsedCurrencies();
     const currencies = Object.keys(this.totalsByCurrency);
     const defaultCurr = normalizeCurrency(this.group.default_currency || 'ARS');
-    const primaryCurr = this.activeSummaryCurrency && this.totalsByCurrency[this.activeSummaryCurrency]
+    const consolidatedFilteredTotal = this.getConsolidatedFilteredTotal(defaultCurr);
+    const isConsolidatedBreakdown = this.activeSummaryCurrency === 'ALL_CONSOLIDATED' && currencies.length > 1 && consolidatedFilteredTotal !== null;
+    const primaryCurr = !isConsolidatedBreakdown && this.activeSummaryCurrency && this.totalsByCurrency[this.activeSummaryCurrency]
       ? this.activeSummaryCurrency
       : (this.totalsByCurrency[defaultCurr] ? defaultCurr : (currencies[0] || defaultCurr));
     const secondaryCurrencies = currencies.filter(c => c !== primaryCurr);
-    const breakdown = this.getCategoryBreakdown(primaryCurr);
+    const breakdown = this.getCategoryBreakdown(isConsolidatedBreakdown ? 'ALL_CONSOLIDATED' : primaryCurr);
     const grouped = this.getGroupedExpenses();
 
     return html`
@@ -655,12 +747,14 @@ class GroupView extends LitElement {
         <div class="summary-top">
           <div>
             <p class="label-sm text-muted" style="margin:0 0 2px;">
-              ${this.expenseFilter === 'all' ? 'Total del grupo' : 'Total filtrado'}
+              ${this.expenseFilter === 'all' && this.currencyFilter === 'all' ? 'Total del grupo' : 'Total filtrado'}
             </p>
             <p class="display-amount">
-              ${formatMoney(this.totalsByCurrency[primaryCurr] || 0, primaryCurr)}
+              ${isConsolidatedBreakdown
+                ? `≈ ${formatMoney(consolidatedFilteredTotal, defaultCurr)}`
+                : formatMoney(this.totalsByCurrency[primaryCurr] || 0, primaryCurr)}
             </p>
-            ${secondaryCurrencies.length > 0
+            ${!isConsolidatedBreakdown && secondaryCurrencies.length > 0
               ? html`
                 <div class="secondary-totals">
                   ${secondaryCurrencies.map(curr => html`
@@ -673,6 +767,17 @@ class GroupView extends LitElement {
                     </button>
                   `)}
                 </div>
+              `
+              : ''}
+            ${currencies.length > 1 && consolidatedFilteredTotal !== null && !isConsolidatedBreakdown
+              ? html`
+                <button
+                  type="button"
+                  class="unified-total-pill"
+                  @click=${() => { this.activeSummaryCurrency = 'ALL_CONSOLIDATED'; }}
+                >
+                  Total unificado ≈ ${formatMoney(consolidatedFilteredTotal, defaultCurr)}
+                </button>
               `
               : ''}
           </div>
@@ -688,11 +793,22 @@ class GroupView extends LitElement {
                 ? html`
                   <div class="breakdown-header">
                     <span class="label-sm text-muted">Desglose por categoría</span>
-                    <div style="display:flex; gap:4px;">
+                    <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+                      ${consolidatedFilteredTotal !== null
+                        ? html`
+                          <button
+                            type="button"
+                            class="ed-chip sm ${isConsolidatedBreakdown ? 'active-soft' : ''}"
+                            @click=${() => { this.activeSummaryCurrency = 'ALL_CONSOLIDATED'; }}
+                          >
+                            Todas (${defaultCurr})
+                          </button>
+                        `
+                        : ''}
                       ${currencies.map(c => html`
                         <button
                           type="button"
-                          class="ed-chip sm ${c === primaryCurr ? 'active-soft' : ''}"
+                          class="ed-chip sm ${!isConsolidatedBreakdown && c === primaryCurr ? 'active-soft' : ''}"
                           @click=${() => { this.activeSummaryCurrency = c; }}
                         >
                           ${c}
@@ -722,6 +838,29 @@ class GroupView extends LitElement {
           `
           : ''}
       </article>
+
+      ${groupCurrencies.length > 1
+        ? html`
+          <div class="scroll-row" role="group" aria-label="Filtrar por moneda">
+            <button
+              type="button"
+              class="ed-chip sm ${this.currencyFilter === 'all' ? 'active-soft' : ''}"
+              @click=${() => this.setCurrencyFilter('all')}
+            >
+              Todas las monedas
+            </button>
+            ${groupCurrencies.map(curr => html`
+              <button
+                type="button"
+                class="ed-chip sm ${this.currencyFilter === curr ? 'active-soft' : ''}"
+                @click=${() => this.setCurrencyFilter(curr)}
+              >
+                ${CURRENCY_LIST.find(c => c.code === curr)?.shortLabel || curr}
+              </button>
+            `)}
+          </div>
+        `
+        : ''}
 
       ${people.length > 0 && expenses.length > 0
         ? html`
@@ -766,7 +905,7 @@ class GroupView extends LitElement {
         : this.filteredExpenses.length === 0
           ? html`
             <div class="ed-card-muted" style="text-align:center;">
-              <p class="body-md text-muted" style="margin:0;">No hay gastos registrados para esta persona.</p>
+              <p class="body-md text-muted" style="margin:0;">No hay gastos registrados para los filtros seleccionados.</p>
             </div>
           `
           : html`
@@ -788,6 +927,8 @@ class GroupView extends LitElement {
     const cat = getCategory(expense.category);
     const curr = normalizeCurrency(expense.currency);
     const isAltCurrency = curr !== defaultCurr;
+    const rate = Number(expense.exchange_rate);
+    const converted = isAltCurrency && rate > 0 ? roundMoney(Number(expense.amount || 0) * rate) : null;
     const splitCount = Array.isArray(expense.splits) && expense.splits.length > 0
       ? expense.splits.length
       : (this.group.people || []).length;
@@ -814,6 +955,9 @@ class GroupView extends LitElement {
           <span class="expense-amount ${isAltCurrency ? 'alt-currency' : ''}">
             ${formatMoney(expense.amount, curr)}
           </span>
+          ${converted !== null
+            ? html`<span class="expense-converted" title="1 ${curr} = ${formatRate(rate)} ${defaultCurr}">≈ ${formatMoney(converted, defaultCurr)}</span>`
+            : ''}
         </div>
       </div>
     `;
@@ -826,17 +970,56 @@ class GroupView extends LitElement {
     const paidCount = debts.filter(d => d.is_paid).length;
     const progressPct = totalCount > 0 ? Math.round((paidCount / totalCount) * 100) : 100;
 
+    const defaultCurr = normalizeCurrency(this.group.default_currency || 'ARS');
+    const settlementMode = this.group.settlement_mode === 'consolidated' ? 'consolidated' : 'per_currency';
+    const usedCurrencies = this.getGroupUsedCurrencies();
+    const showModeToggle = usedCurrencies.length > 1 || settlementMode === 'consolidated';
+
     const balancesByCurrency = this.getComputedBalancesByCurrency();
     const balanceCurrencies = Object.keys(balancesByCurrency);
-    const activeCurr = this.activeBalanceCurrency && balancesByCurrency[this.activeBalanceCurrency]
-      ? this.activeBalanceCurrency
-      : (balanceCurrencies[0] || normalizeCurrency(this.group.default_currency));
+    const activeCurr = settlementMode === 'consolidated'
+      ? defaultCurr
+      : (this.activeBalanceCurrency && balancesByCurrency[this.activeBalanceCurrency]
+          ? this.activeBalanceCurrency
+          : (balanceCurrencies[0] || defaultCurr));
     const currentBalances = balancesByCurrency[activeCurr] || [];
 
-    const pendingDebts = debts.filter(d => !d.is_paid);
-    const settledDebts = debts.filter(d => d.is_paid);
+    const debtsByCurrency = new Map();
+    for (const d of debts) {
+      const curr = normalizeCurrency(d.currency);
+      if (!debtsByCurrency.has(curr)) debtsByCurrency.set(curr, []);
+      debtsByCurrency.get(curr).push(d);
+    }
+    const debtCurrencyEntries = Array.from(debtsByCurrency.entries());
 
     return html`
+      ${showModeToggle
+        ? html`
+          <div class="ed-segmented animate-in" role="tablist" aria-label="Modo de liquidación">
+            <button
+              type="button"
+              role="tab"
+              aria-selected=${settlementMode === 'per_currency'}
+              class="${settlementMode === 'per_currency' ? 'active' : ''}"
+              ?disabled=${this.isUpdatingSettlementMode}
+              @click=${() => this.handleSettlementModeChange('per_currency')}
+            >
+              Por moneda
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected=${settlementMode === 'consolidated'}
+              class="${settlementMode === 'consolidated' ? 'active' : ''}"
+              ?disabled=${this.isUpdatingSettlementMode}
+              @click=${() => this.handleSettlementModeChange('consolidated')}
+            >
+              Todo en ${defaultCurr}
+            </button>
+          </div>
+        `
+        : ''}
+
       <article class="ed-card animate-in">
         <div class="summary-top" style="align-items:center;">
           <div>
@@ -854,9 +1037,17 @@ class GroupView extends LitElement {
           <div class="ed-bar-fill" style="width:${progressPct}%; background:var(--ed-secondary); border-radius:9999px;"></div>
         </div>
 
+        ${settlementMode === 'consolidated' && usedCurrencies.length > 1
+          ? html`
+            <p class="mode-note">
+              Deudas consolidadas en <strong>${defaultCurr}</strong> usando la cotización guardada en cada gasto.
+            </p>
+          `
+          : ''}
+
         ${currentBalances.length > 0
           ? html`
-            ${balanceCurrencies.length > 1
+            ${settlementMode === 'per_currency' && balanceCurrencies.length > 1
               ? html`
                 <div class="scroll-row" style="padding-top:4px;">
                   ${balanceCurrencies.map(curr => html`
@@ -898,76 +1089,104 @@ class GroupView extends LitElement {
             </div>
           </div>
         `
-        : html`
-          <section style="display:flex; flex-direction:column; gap:10px;" aria-labelledby="transferencias-heading">
-            <h2 id="transferencias-heading" class="title-md" style="padding:0 4px;">Transferencias sugeridas</h2>
+        : settlementMode === 'per_currency' && debtCurrencyEntries.length > 1
+          ? html`
+            <section style="display:flex; flex-direction:column; gap:18px;" aria-label="Transferencias agrupadas por moneda">
+              ${debtCurrencyEntries.map(([curr, currDebts]) => {
+                const currPending = currDebts.filter(d => !d.is_paid);
+                const currSettled = currDebts.filter(d => d.is_paid);
+                const currInfo = CURRENCY_LIST.find(c => c.code === curr);
+                const statusLabel = currPending.length === 0
+                  ? 'Todo saldado'
+                  : (currPending.length === 1 ? '1 pendiente' : `${currPending.length} pendientes`);
 
-            ${pendingDebts.map(debt => {
-              const fromPerson = people.find(p => Number(p.id) === Number(debt.from_person_id));
-              const toPerson = people.find(p => Number(p.id) === Number(debt.to_person_id));
-              return html`
-                <article class="ed-card tight animate-in">
-                  <div class="debt-card-top">
-                    <div class="debt-card-left">
-                      <div class="avatar-stack" aria-hidden="true">
-                        <span class="ed-avatar md debtor">${getInitials(fromPerson?.name)}</span>
-                        <span class="ed-avatar md creditor">${getInitials(toPerson?.name)}</span>
-                      </div>
-                      <div style="min-width:0;">
-                        <p class="label-lg" style="margin:0;">${fromPerson?.name || 'N/A'} le debe a ${toPerson?.name || 'N/A'}</p>
-                        <p class="body-sm text-muted" style="margin:2px 0 0;">Pago pendiente</p>
-                      </div>
+                return html`
+                  <div class="currency-group-block">
+                    <div class="currency-group-header">
+                      <h2 class="title-md">${CURRENCY_NAMES[curr] || curr} · ${currInfo?.prefix || curr}</h2>
+                      <span class="label-sm ${currPending.length === 0 ? 'text-secondary' : 'text-muted'}">${statusLabel}</span>
                     </div>
-                    <span class="title-md tabular-nums" style="flex-shrink:0;">
-                      ${formatMoney(debt.amount, debt.currency)}
-                    </span>
+                    ${currPending.map(debt => this.renderPendingDebtCard(debt, people))}
+                    ${currSettled.map(debt => this.renderSettledDebtCard(debt, people))}
                   </div>
-                  <div class="debt-card-actions">
-                    <button
-                      type="button"
-                      class="ed-btn-primary sm"
-                      @click=${() => this.handleToggleDebt(debt)}
-                    >
-                      <span style="width:14px;height:14px;display:flex;">${ICONS.check()}</span>
-                      <span>Marcar pagada</span>
-                    </button>
-                  </div>
-                </article>
-              `;
-            })}
+                `;
+              })}
+            </section>
+          `
+          : html`
+            <section style="display:flex; flex-direction:column; gap:10px;" aria-labelledby="transferencias-heading">
+              <h2 id="transferencias-heading" class="title-md" style="padding:0 4px;">
+                ${settlementMode === 'consolidated' ? `Transferencias en ${defaultCurr}` : 'Transferencias sugeridas'}
+              </h2>
+              ${debts.filter(d => !d.is_paid).map(debt => this.renderPendingDebtCard(debt, people))}
+              ${debts.filter(d => d.is_paid).map(debt => this.renderSettledDebtCard(debt, people))}
+            </section>
+          `}
+    `;
+  }
 
-            ${settledDebts.map(debt => {
-              const fromPerson = people.find(p => Number(p.id) === Number(debt.from_person_id));
-              const toPerson = people.find(p => Number(p.id) === Number(debt.to_person_id));
-              return html`
-                <article class="debt-settled">
-                  <div class="debt-card-left">
-                    <div class="avatar-stack" aria-hidden="true">
-                      <span class="ed-avatar md settled">${getInitials(fromPerson?.name)}</span>
-                      <span class="ed-avatar md settled">${getInitials(toPerson?.name)}</span>
-                    </div>
-                    <div style="min-width:0;">
-                      <p class="body-md strike" style="margin:0;">${fromPerson?.name || 'N/A'} le debe a ${toPerson?.name || 'N/A'}</p>
-                      <p class="label-sm text-secondary" style="margin:2px 0 0;">Pagada</p>
-                    </div>
-                  </div>
-                  <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                    <span class="body-md strike tabular-nums">${formatMoney(debt.amount, debt.currency)}</span>
-                    <button
-                      type="button"
-                      class="ed-btn-icon sm"
-                      title="Marcar como pendiente"
-                      aria-label="Deshacer pago"
-                      @click=${() => this.handleToggleDebt(debt)}
-                    >
-                      ${ICONS.refresh()}
-                    </button>
-                  </div>
-                </article>
-              `;
-            })}
-          </section>
-        `}
+  renderPendingDebtCard(debt, people) {
+    const fromPerson = people.find(p => Number(p.id) === Number(debt.from_person_id));
+    const toPerson = people.find(p => Number(p.id) === Number(debt.to_person_id));
+    return html`
+      <article class="ed-card tight animate-in">
+        <div class="debt-card-top">
+          <div class="debt-card-left">
+            <div class="avatar-stack" aria-hidden="true">
+              <span class="ed-avatar md debtor">${getInitials(fromPerson?.name)}</span>
+              <span class="ed-avatar md creditor">${getInitials(toPerson?.name)}</span>
+            </div>
+            <div style="min-width:0;">
+              <p class="label-lg" style="margin:0;">${fromPerson?.name || 'N/A'} le debe a ${toPerson?.name || 'N/A'}</p>
+              <p class="body-sm text-muted" style="margin:2px 0 0;">Pago pendiente</p>
+            </div>
+          </div>
+          <span class="title-md tabular-nums" style="flex-shrink:0;">
+            ${formatMoney(debt.amount, debt.currency)}
+          </span>
+        </div>
+        <div class="debt-card-actions">
+          <button
+            type="button"
+            class="ed-btn-primary sm"
+            @click=${() => this.handleToggleDebt(debt)}
+          >
+            <span style="width:14px;height:14px;display:flex;">${ICONS.check()}</span>
+            <span>Marcar pagada</span>
+          </button>
+        </div>
+      </article>
+    `;
+  }
+
+  renderSettledDebtCard(debt, people) {
+    const fromPerson = people.find(p => Number(p.id) === Number(debt.from_person_id));
+    const toPerson = people.find(p => Number(p.id) === Number(debt.to_person_id));
+    return html`
+      <article class="debt-settled">
+        <div class="debt-card-left">
+          <div class="avatar-stack" aria-hidden="true">
+            <span class="ed-avatar md settled">${getInitials(fromPerson?.name)}</span>
+            <span class="ed-avatar md settled">${getInitials(toPerson?.name)}</span>
+          </div>
+          <div style="min-width:0;">
+            <p class="body-md strike" style="margin:0;">${fromPerson?.name || 'N/A'} le debe a ${toPerson?.name || 'N/A'}</p>
+            <p class="label-sm text-secondary" style="margin:2px 0 0;">Pagada</p>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+          <span class="body-md strike tabular-nums">${formatMoney(debt.amount, debt.currency)}</span>
+          <button
+            type="button"
+            class="ed-btn-icon sm"
+            title="Marcar como pendiente"
+            aria-label="Deshacer pago"
+            @click=${() => this.handleToggleDebt(debt)}
+          >
+            ${ICONS.refresh()}
+          </button>
+        </div>
+      </article>
     `;
   }
 
@@ -1090,6 +1309,26 @@ class GroupView extends LitElement {
             </div>
           </div>
 
+          <div class="field">
+            <span class="label-md text-muted">Modo de liquidación de deudas</span>
+            <div class="ed-segmented" role="tablist" aria-label="Modo de liquidación">
+              <button
+                type="button"
+                class="${this.editGroupModeDraft === 'per_currency' ? 'active' : ''}"
+                @click=${() => { this.editGroupModeDraft = 'per_currency'; }}
+              >
+                Por moneda
+              </button>
+              <button
+                type="button"
+                class="${this.editGroupModeDraft === 'consolidated' ? 'active' : ''}"
+                @click=${() => { this.editGroupModeDraft = 'consolidated'; }}
+              >
+                Todo en ${this.editGroupCurrencyDraft}
+              </button>
+            </div>
+          </div>
+
           <div style="display:flex; gap:8px; padding-top:4px;">
             <button type="button" class="ed-btn-secondary full" @click=${() => { this.showEditGroupSheet = false; }}>
               Cancelar
@@ -1108,28 +1347,68 @@ class GroupView extends LitElement {
     this.filterAndCalculateExpenses();
   }
 
+  setCurrencyFilter(value) {
+    this.currencyFilter = value;
+    if (value !== 'all') {
+      this.activeSummaryCurrency = value;
+    }
+    this.filterAndCalculateExpenses();
+  }
+
+  async handleSettlementModeChange(nextMode) {
+    const currentMode = this.group?.settlement_mode === 'consolidated' ? 'consolidated' : 'per_currency';
+    if (currentMode === nextMode || this.isUpdatingSettlementMode) return;
+
+    this.isUpdatingSettlementMode = true;
+    try {
+      const response = await fetch(`/api/groups/${this._uuid}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settlement_mode: nextMode })
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'No se pudo cambiar el modo de liquidación.' }));
+        throw new Error(err.error || 'No se pudo cambiar el modo de liquidación.');
+      }
+      await this.fetchGroupDetails();
+      this.presentToast(
+        nextMode === 'consolidated'
+          ? `Deudas consolidadas en ${normalizeCurrency(this.group.default_currency)}.`
+          : 'Deudas separadas por moneda.',
+        'success'
+      );
+    } catch (error) {
+      this.presentToast(error.message, 'danger');
+    } finally {
+      this.isUpdatingSettlementMode = false;
+    }
+  }
+
   openEditGroupSheet() {
     this.editGroupNameDraft = this.group.name;
     this.editGroupCurrencyDraft = normalizeCurrency(this.group.default_currency || 'ARS');
+    this.editGroupModeDraft = this.group.settlement_mode === 'consolidated' ? 'consolidated' : 'per_currency';
     this.showEditGroupSheet = true;
   }
 
   async saveGroupEdits() {
     const newName = this.editGroupNameDraft.trim();
     const newCurrency = normalizeCurrency(this.editGroupCurrencyDraft);
+    const newMode = this.editGroupModeDraft === 'consolidated' ? 'consolidated' : 'per_currency';
     if (!newName) {
       this.presentToast('El nombre del grupo no puede estar vacío.', 'warning');
       return;
     }
 
     const oldCurrency = normalizeCurrency(this.group.default_currency || 'ARS');
-    if (newName === this.group.name && newCurrency === oldCurrency) {
+    const oldMode = this.group.settlement_mode === 'consolidated' ? 'consolidated' : 'per_currency';
+    if (newName === this.group.name && newCurrency === oldCurrency && newMode === oldMode) {
       this.showEditGroupSheet = false;
       return;
     }
 
     const originalGroup = JSON.parse(JSON.stringify(this.group));
-    this.group = { ...this.group, name: newName, default_currency: newCurrency };
+    this.group = { ...this.group, name: newName, default_currency: newCurrency, settlement_mode: newMode };
     this.updateRecentGroupName(this._uuid, newName);
     this.showEditGroupSheet = false;
 
@@ -1142,7 +1421,7 @@ class GroupView extends LitElement {
     const response = await fetch(`/api/groups/${this._uuid}`, {
       method: 'PUT',
       headers,
-      body: JSON.stringify({ name: newName, default_currency: newCurrency })
+      body: JSON.stringify({ name: newName, default_currency: newCurrency, settlement_mode: newMode })
     });
 
     if (response.status === 202) {

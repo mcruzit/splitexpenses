@@ -5,6 +5,13 @@ const CURRENCY_SYMBOLS = {
     EUR: '€',
 };
 
+export const CURRENCY_NAMES = {
+    ARS: 'Peso argentino',
+    BRL: 'Real brasileño',
+    USD: 'Dólar estadounidense',
+    EUR: 'Euro',
+};
+
 const VALID_CURRENCIES = ['ARS', 'BRL', 'USD', 'EUR'];
 
 const MONTHS_SHORT_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -118,4 +125,22 @@ export function parseDecimalInput(raw) {
 
 export function roundMoney(value) {
     return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Formatea una tasa de cambio con precisión legible en formato español.
+ */
+export function formatRate(rate) {
+    const num = Number(rate);
+    if (!Number.isFinite(num) || num <= 0) return '';
+    if (num >= 1) {
+        return new Intl.NumberFormat('es-ES', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 4
+        }).format(num);
+    }
+    return new Intl.NumberFormat('es-ES', {
+        minimumFractionDigits: 4,
+        maximumFractionDigits: 6
+    }).format(num);
 }
