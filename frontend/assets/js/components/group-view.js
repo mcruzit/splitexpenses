@@ -1300,7 +1300,7 @@ class GroupView extends LitElement {
     const people = this.group.people || [];
 
     return html`
-      <article class="ed-card ed-summary-card ${breakdown.length > 0 ? 'has-breakdown' : ''} animate-in">
+      <article class="ed-card animate-in">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
           <div>
             <p class="label-sm text-muted" style="margin:0 0 2px;">Código de invitación</p>
