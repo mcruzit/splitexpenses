@@ -20,6 +20,7 @@ const initializeDb = async () => {
         id SERIAL PRIMARY KEY,
         uuid VARCHAR(36) NOT NULL UNIQUE,
         name VARCHAR(255) NOT NULL,
+        default_currency VARCHAR(5) NOT NULL DEFAULT 'ARS',
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
@@ -42,7 +43,9 @@ const initializeDb = async () => {
         person_id INTEGER REFERENCES persons(id) ON DELETE SET NULL,
         description VARCHAR(255) NOT NULL,
         amount NUMERIC(10, 2) NOT NULL,
-        currency VARCHAR(3) NOT NULL DEFAULT '$' CHECK (currency IN ('$', 'R', 'USD')),
+        currency VARCHAR(5) NOT NULL DEFAULT 'ARS' CHECK (currency IN ('ARS', 'BRL', 'USD', 'EUR')),
+        category VARCHAR(32) NOT NULL DEFAULT 'otros',
+        split_type VARCHAR(16) NOT NULL DEFAULT 'equal',
         date DATE NOT NULL,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
@@ -66,11 +69,51 @@ const initializeDb = async () => {
         from_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
         to_person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
         amount NUMERIC(10, 2) NOT NULL,
-        currency VARCHAR(3) NOT NULL DEFAULT '$',
+        currency VARCHAR(5) NOT NULL DEFAULT 'ARS',
         is_paid BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // 6. Tabla para la división personalizada de gastos
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS expense_splits (
+        id SERIAL PRIMARY KEY,
+        expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+        person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+        amount NUMERIC(10, 2) NOT NULL,
+        UNIQUE (expense_id, person_id)
+      );
+    `);
+
+    // --- Migraciones idempotentes para bases existentes ---
+    await client.query(`
+      ALTER TABLE groups
+        ADD COLUMN IF NOT EXISTS default_currency VARCHAR(5) NOT NULL DEFAULT 'ARS';
+    `);
+
+    await client.query(`ALTER TABLE expenses DROP CONSTRAINT IF EXISTS expenses_currency_check;`);
+    await client.query(`ALTER TABLE expenses ALTER COLUMN currency TYPE VARCHAR(5);`);
+    await client.query(`ALTER TABLE expenses ALTER COLUMN currency SET DEFAULT 'ARS';`);
+    await client.query(`UPDATE expenses SET currency = 'ARS' WHERE currency = '$';`);
+    await client.query(`UPDATE expenses SET currency = 'BRL' WHERE currency = 'R';`);
+    await client.query(`
+      ALTER TABLE expenses
+        ADD CONSTRAINT expenses_currency_check CHECK (currency IN ('ARS', 'BRL', 'USD', 'EUR'));
+    `);
+    await client.query(`
+      ALTER TABLE expenses
+        ADD COLUMN IF NOT EXISTS category VARCHAR(32) NOT NULL DEFAULT 'otros';
+    `);
+    await client.query(`
+      ALTER TABLE expenses
+        ADD COLUMN IF NOT EXISTS split_type VARCHAR(16) NOT NULL DEFAULT 'equal';
+    `);
+
+    await client.query(`ALTER TABLE debts ALTER COLUMN currency TYPE VARCHAR(5);`);
+    await client.query(`ALTER TABLE debts ALTER COLUMN currency SET DEFAULT 'ARS';`);
+    await client.query(`UPDATE debts SET currency = 'ARS' WHERE currency = '$';`);
+    await client.query(`UPDATE debts SET currency = 'BRL' WHERE currency = 'R';`);
 
     await client.query('COMMIT');
     console.log('Database tables checked/created successfully.');

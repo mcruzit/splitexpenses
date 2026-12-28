@@ -91,6 +91,10 @@ exports.deletePerson = async (req, res) => {
         if (expenseCheck.rows.length > 0) {
             return res.status(409).json({ error: 'No se puede eliminar a una persona con gastos registrados. Elimina sus gastos primero.' });
         }
+        const splitCheck = await db.query('SELECT id FROM expense_splits WHERE person_id = $1 LIMIT 1', [personId]);
+        if (splitCheck.rows.length > 0) {
+            return res.status(409).json({ error: 'No se puede eliminar a una persona que participa en gastos registrados. Editá o eliminá esos gastos primero.' });
+        }
         const personGroupCheck = await db.query('SELECT p.id FROM persons p JOIN groups g ON p.group_id = g.id WHERE p.id = $1 AND g.uuid = $2', [personId, groupUuid]);
         if (personGroupCheck.rows.length === 0) {
             return res.status(404).json({ error: 'La persona no pertenece al grupo especificado o no existe.' });

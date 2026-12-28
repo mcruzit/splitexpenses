@@ -1,6 +1,6 @@
 // Usar un nombre de caché consistente es crucial. Exportarlo permite
 // que tanto el Service Worker como la aplicación usen la misma constante.
-export const CACHE_NAME = 'gastos-divisor-cache-v1.1.0';
+export const CACHE_NAME = 'gastos-divisor-cache-v2.0.0';
 
 /**
  * Abre la caché utilizada por la aplicación.
@@ -21,9 +21,7 @@ export async function updateGroupInCache(uuid, groupData) {
 
     const cache = await openCache();
     const url = `/api/groups/${uuid}`;
-    
-    // Crea un nuevo objeto Response con los datos actualizados.
-    // Esto imita cómo se almacena una respuesta de red real.
+
     const response = new Response(JSON.stringify(groupData), {
         headers: { 'Content-Type': 'application/json' }
     });

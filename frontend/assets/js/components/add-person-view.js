@@ -1,47 +1,81 @@
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { editorialStyles } from '../styles/editorial-styles.js';
+import { ICONS } from '../constants.js';
 
 class AddPersonView extends LitElement {
+  static styles = [
+    editorialStyles,
+    css`
+      :host {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        background: var(--ed-surface-lowest);
+        color: var(--ed-on-surface);
+        overflow: hidden;
+      }
+    `
+  ];
+
   static properties = {
-    _uuid: { state: true }
+    _uuid: { state: true },
+    _name: { state: true }
   };
 
+  constructor() {
+    super();
+    this._name = '';
+  }
+
   firstUpdated() {
-    const input = this.shadowRoot.getElementById('input-nombre-persona');
+    const input = this.shadowRoot?.getElementById('input-nombre-persona');
     if (input) {
-      setTimeout(() => input.setFocus(), 200);
+      setTimeout(() => input.focus(), 220);
     }
   }
 
   render() {
     return html`
-      <ion-header>
-        <ion-toolbar>
-          <ion-buttons slot="start">
-            <ion-button @click=${() => this.dismiss()}> 
-              <ion-icon slot="icon-only" name="close-outline"></ion-icon>
-            </ion-button>
-          </ion-buttons>
-          <ion-title>Agregar Persona</ion-title>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding">
-        <ion-card>
-          <ion-card-content>
-            <ion-item>
-              <ion-input id="input-nombre-persona" label="Nombre de la persona" label-placement="floating" placeholder="Ej: Ana" clear-input="true" @ionInput=${(e) => e.target.value = e.target.value.slice(0,50)}></ion-input>
-            </ion-item>
-            <ion-button @click=${this.addPerson} expand="block" class="ion-margin-top">Agregar Persona</ion-button>
-          </ion-card-content>
-        </ion-card>
-      </ion-content>
+      <div class="modal-shell">
+        <header class="modal-header">
+          <button type="button" class="ed-btn-icon dark" aria-label="Cerrar" @click=${() => this.dismiss()}>
+            ${ICONS.close()}
+          </button>
+          <h1 class="title-md">Agregar Persona</h1>
+          <div style="width:38px;"></div>
+        </header>
+
+        <main class="modal-body">
+          <div class="ed-card-muted">
+            <label class="field">
+              <span class="label-md text-muted">Nombre de la persona</span>
+              <input
+                id="input-nombre-persona"
+                class="ed-input"
+                type="text"
+                maxlength="50"
+                placeholder="Ej: Ana"
+                .value=${this._name}
+                @input=${(e) => { this._name = e.target.value.slice(0, 50); }}
+                @keydown=${(e) => { if (e.key === 'Enter') this.addPerson(); }}
+              />
+            </label>
+          </div>
+        </main>
+
+        <footer class="modal-footer">
+          <button type="button" class="ed-btn-primary full" @click=${this.addPerson}>
+            Agregar Persona
+          </button>
+        </footer>
+      </div>
     `;
   }
 
   addPerson() {
-    const input = this.shadowRoot.getElementById('input-nombre-persona');
-    const name = input.value.trim();
+    const name = this._name.trim();
     if (!name) {
-      this.showAlert('Por favor, ingresa un nombre.');
+      this.showAlert('Por favor, ingresá un nombre.');
       return;
     }
     this.dismiss({ name });
@@ -65,4 +99,3 @@ class AddPersonView extends LitElement {
 }
 
 customElements.define('add-person-view', AddPersonView);
-

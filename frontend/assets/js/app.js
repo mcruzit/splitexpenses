@@ -1,5 +1,5 @@
 import router from './router.js';
-import { initializeTheme } from './state.js';
+import { initializeTheme, getActiveThemeColor } from './state.js';
 
 let VAPID_PUBLIC_KEY = '';
 
@@ -81,12 +81,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- Lógica de Conexión ---
     const connectionStatusEl = document.getElementById('connection-status');
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
-    const THEME_COLOR_ONLINE = '#4f46e5';
-    const THEME_COLOR_OFFLINE = '#ef4444';
+    const THEME_COLOR_OFFLINE = '#BA1A1A';
     let onlineTimeout;
 
     function handleOnline() {
-        if (themeColorMeta) themeColorMeta.content = THEME_COLOR_ONLINE;
+        if (themeColorMeta) themeColorMeta.content = getActiveThemeColor();
         connectionStatusEl.textContent = 'Conectado';
         connectionStatusEl.classList.remove('offline');
         connectionStatusEl.classList.add('online');

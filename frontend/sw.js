@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gastos-divisor-cache-v1.0.0';
+const CACHE_NAME = 'gastos-divisor-cache-v2.0.0';
 const urlsToCache = [
     '/',
     'index.html',
@@ -11,6 +11,9 @@ const urlsToCache = [
     '/assets/js/sync-db.js',
     '/assets/js/cache.js',
     '/assets/js/utils.js',
+    '/assets/js/constants.js',
+    '/assets/js/styles/editorial-styles.js',
+    '/assets/js/components/expense-form-base.js',
     '/assets/js/components/add-expense-view.js',
     '/assets/js/components/add-person-view.js',
     '/assets/js/components/edit-expense-view.js',
@@ -20,13 +23,11 @@ const urlsToCache = [
     '/assets/js/components/config-view.js',
     '/assets/images/icons/icon-128.png',
     '/assets/images/icons/icon-512.png',
-    'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap',
+    'https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@600;700&family=Lato:wght@400;700&family=Source+Code+Pro:wght@500&display=swap',
     'https://cdn.jsdelivr.net/npm/@ionic/core/css/ionic.bundle.css',
     'https://cdn.jsdelivr.net/npm/@ionic/core/css/palettes/dark.class.css',
     'https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.esm.js',
     'https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.js',
-    'https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js',
-    'https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js',
     'https://cdn.jsdelivr.net/npm/navigo@8.11.1/lib/navigo.min.js',
     'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js'
 ];

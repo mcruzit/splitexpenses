@@ -5,7 +5,7 @@ const webpush = require('web-push');
 const cors = require('cors');
 const db = require('./db');
 const { addExpenseToGroup, updateExpense, deleteExpense } = require('./controllers/expenseController');
-const { createGroup, getGroup, updateGroup, deleteGroup } = require('./controllers/groupController');
+const { createGroup, getGroup, getGroupSummaries, updateGroup, deleteGroup } = require('./controllers/groupController');
 const { toggleDebtPaidStatus } = require('./controllers/debtController');
 const { addPersonToGroup, deletePerson, updatePerson } = require('./controllers/personController');
 const { subscribePushNotification } = require('./controllers/pushController');
@@ -43,6 +43,7 @@ app.get('/api/vapid-public-key', (req, res) => {
 app.post('/api/push/subscribe', subscribePushNotification);
 
 app.post('/api/groups', createGroup);
+app.post('/api/groups/summaries', getGroupSummaries);
 app.get('/api/groups/:groupUuid', getGroup);
 app.put('/api/groups/:groupUuid', updateGroup);
 app.delete('/api/groups/:groupUuid', deleteGroup);
